@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { request as playwrightRequest } from '@playwright/test';
 import type { ApiFixture } from './fixtures';
 import { waitForDebouncedCommit } from './helpers';
+import { newApiRequestContext } from './api-helpers';
 
 export const PARTIAL_PAYMENT_FLOAT_CASES = [
   { invoiceTotal: 100, amountPaid: 33.33 },
@@ -110,7 +111,7 @@ export async function createSentInvoiceViaApi(
 }
 
 export async function fetchInvoiceViaApi(api: ApiFixture, invoiceId: string) {
-  const context = await playwrightRequest.newContext({
+  const context = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 

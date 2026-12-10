@@ -8,6 +8,7 @@ import {
 import { emailForCurrentAccount } from '$tests/e2e/accounts';
 import type { ApiContext } from '$tests/e2e/api-helpers';
 import { request, type Page } from '@playwright/test';
+import { newApiRequestContext } from './api-helpers';
 
 resetAccountBeforeAll();
 
@@ -20,7 +21,7 @@ async function createActiveUser(
   api: ApiContext,
   prefix: string
 ): Promise<string> {
-  const context = await request.newContext({ baseURL: api.baseUrl });
+  const context = await newApiRequestContext({ baseURL: api.baseUrl });
 
   try {
     const response = await context.post('/api/v1/users', {

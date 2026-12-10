@@ -8,19 +8,17 @@ import { resetAccountBeforeAll, test, expect, uniqueName, extractIdFromUrl } fro
 import { Page, request as playwrightRequest } from '@playwright/test';
 import { createExpenseCategory } from './expense-categories-helpers';
 import { createVendor } from './vendor-helpers';
-import {
-  createApiContext,
+import { newApiRequestContext, createApiContext,
   createClientViaApi,
   createEntityViaApi,
   createExpenseCategoryViaApi,
-  type ApiContext,
-} from './api-helpers';
+  type ApiContext, } from './api-helpers';
 
 resetAccountBeforeAll();
 
 async function ensureBankAccountExists(apiContext?: ApiContext): Promise<void> {
   const api = apiContext || await createApiContext(process.env.VITE_API_URL!);
-  const ctx = await playwrightRequest.newContext({ baseURL: api.baseUrl });
+  const ctx = await newApiRequestContext({ baseURL: api.baseUrl });
 
   const response = await ctx.get('/api/v1/bank_integrations?per_page=1', {
     headers: api.headers,
@@ -31,7 +29,7 @@ async function ensureBankAccountExists(apiContext?: ApiContext): Promise<void> {
   if (body.data?.length > 0) return;
 
   // Create a bank account
-  const createCtx = await playwrightRequest.newContext({ baseURL: api.baseUrl });
+  const createCtx = await newApiRequestContext({ baseURL: api.baseUrl });
   await createCtx.post('/api/v1/bank_integrations', {
     headers: api.headers,
     data: {
@@ -46,7 +44,7 @@ async function ensureBankAccountExists(apiContext?: ApiContext): Promise<void> {
 
 async function fetchBankTransaction(id: string, apiContext?: ApiContext): Promise<Record<string, unknown>> {
   const api = apiContext || (await createApiContext(process.env.VITE_API_URL!));
-  const ctx = await playwrightRequest.newContext({ baseURL: api.baseUrl });
+  const ctx = await newApiRequestContext({ baseURL: api.baseUrl });
   const response = await ctx.get(`/api/v1/bank_transactions/${id}`, {
     headers: api.headers,
   });

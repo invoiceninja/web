@@ -6,7 +6,7 @@ import {
   uniqueName,
   type ApiFixture,
 } from '$tests/e2e/fixtures';
-import { type EntityType } from '$tests/e2e/api-helpers';
+import { newApiRequestContext, type EntityType } from '$tests/e2e/api-helpers';
 import {
   request as playwrightRequest,
   type Locator,
@@ -376,7 +376,7 @@ async function createTaskStatus(
   name: string,
   statusOrder: number
 ) {
-  const context = await playwrightRequest.newContext({
+  const context = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 
@@ -410,7 +410,7 @@ async function createTaskFromBlank(
   api: ApiFixture,
   overrides: Record<string, unknown>
 ) {
-  const context = await playwrightRequest.newContext({
+  const context = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 
@@ -454,7 +454,7 @@ async function createTaskFromBlank(
 }
 
 async function fetchTask(api: ApiFixture, taskId: string) {
-  const context = await playwrightRequest.newContext({
+  const context = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 

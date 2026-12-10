@@ -7,6 +7,7 @@ import {
   type ApiFixture,
 } from '$tests/e2e/fixtures';
 import type { Page, Response } from '@playwright/test';
+import { newApiRequestContext } from './api-helpers';
 
 resetAccountBeforeAll();
 
@@ -93,7 +94,7 @@ const trackLiveDesignRequests = async (page: Page): Promise<LiveDesignTracker> =
 };
 
 const getTemplateDesigns = async (api: ApiFixture, entity: string) => {
-  const requestContext = await playwrightRequest.newContext({
+  const requestContext = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 

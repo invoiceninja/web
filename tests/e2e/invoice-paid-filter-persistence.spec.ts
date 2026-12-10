@@ -9,6 +9,7 @@ import {
 import { request as playwrightRequest, type Page } from '@playwright/test';
 import { createClient } from './client-helpers';
 import {
+import { newApiRequestContext } from './api-helpers';
   clearStatusFilter,
   expectStatusFilterEmpty,
   expectStatusFilterValue,
@@ -153,7 +154,7 @@ async function createAndMarkPaidInvoiceViaUI(
 }
 
 async function markInvoicePaidViaApi(api: ApiFixture, invoiceId: string) {
-  const context = await playwrightRequest.newContext({
+  const context = await newApiRequestContext({
     baseURL: api.context.baseUrl,
   });
 
