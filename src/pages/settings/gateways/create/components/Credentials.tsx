@@ -30,6 +30,7 @@ import { useResolveInputField } from '../hooks/useResolveInputField';
 import { GoCardlessOAuth2 } from './gateways/GoCardlessOAuth2';
 import { PayPalPPCP } from './gateways/PayPalPPCP';
 import { Payware } from './gateways/Payware';
+import { Datacap } from './gateways/Datacap';
 import { SquareOAuth } from './gateways/SquareOAuth';
 import { StripeConnect } from './gateways/StripeConnect';
 import { WePay } from './gateways/WePay';
@@ -65,8 +66,9 @@ export function Credentials(props: Props) {
   const GOCARDLESS = 'b9886f9257f0c6ee7c302f1c74475f6c';
   const SQUARE = '65faab2ab6e3223dbe848b1686490baz';
   const PAYWARE = 'b0a6294fca4488c2bab58f3e11e3c623';
+  const DATACAP = 'tq9wq0j7rqslkmivchq1tgsqnrebr3qm';
 
-  const hostedGateways = [STRIPE_CONNECT, WEPAY, PAYPAL_PPCP, PAYWARE];
+  const hostedGateways = [STRIPE_CONNECT, WEPAY, PAYPAL_PPCP, PAYWARE, DATACAP];
 
   if (
     isHosted() &&
@@ -160,6 +162,15 @@ export function Credentials(props: Props) {
             )}
           </Element>
         ))}
+
+      {props.gateway && props.gateway.key === DATACAP && (
+        <Datacap
+          companyGateway={props.companyGateway}
+          setCompanyGateway={props.setCompanyGateway}
+          errors={props.errors}
+          isGatewaySaved={props.isGatewaySaved}
+        />
+      )}
 
       {props.gateway &&
         props.gateway.key === GOCARDLESS &&
