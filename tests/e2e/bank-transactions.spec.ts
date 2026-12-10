@@ -5,14 +5,17 @@ import {
   waitForTableData,
 } from '$tests/e2e/helpers';
 import { resetAccountBeforeAll, test, expect, uniqueName, extractIdFromUrl } from '$tests/e2e/fixtures';
-import { Page, request as playwrightRequest } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { createExpenseCategory } from './expense-categories-helpers';
 import { createVendor } from './vendor-helpers';
-import { newApiRequestContext, createApiContext,
+import {
+  createApiContext,
   createClientViaApi,
   createEntityViaApi,
   createExpenseCategoryViaApi,
-  type ApiContext, } from './api-helpers';
+  newApiRequestContext,
+  type ApiContext,
+} from './api-helpers';
 
 resetAccountBeforeAll();
 

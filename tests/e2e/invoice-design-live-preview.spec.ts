@@ -1,4 +1,3 @@
-import { request as playwrightRequest } from '@playwright/test';
 import { login } from '$tests/e2e/helpers';
 import {
   resetAccountBeforeAll,
@@ -6,8 +5,8 @@ import {
   expect,
   type ApiFixture,
 } from '$tests/e2e/fixtures';
+import { newApiRequestContext } from '$tests/e2e/api-helpers';
 import type { Page, Response } from '@playwright/test';
-import { newApiRequestContext } from './api-helpers';
 
 resetAccountBeforeAll();
 

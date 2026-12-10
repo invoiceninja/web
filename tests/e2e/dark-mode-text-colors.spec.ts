@@ -6,8 +6,8 @@ import {
   TAILWIND_GRAY_600,
   TAILWIND_GRAY_900,
 } from '$tests/e2e/dark-mode-helpers';
+import { newApiRequestContext } from '$tests/e2e/api-helpers';
 import {
-import { newApiRequestContext } from './api-helpers';
   type ApiFixture,
   expect,
   resetAccountBeforeAll,

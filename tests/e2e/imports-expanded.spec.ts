@@ -6,7 +6,7 @@ import {
   uniqueName,
   type ApiFixture,
 } from '$tests/e2e/fixtures';
-import { request as playwrightRequest, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { newApiRequestContext } from './api-helpers';
 
 resetAccountBeforeAll();

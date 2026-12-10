@@ -1,7 +1,7 @@
-import { request as playwrightRequest, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { login } from '$tests/e2e/helpers';
+import { newApiRequestContext } from './api-helpers';
 import {
-  newApiRequestContext,
   resetAccountBeforeAll,
   test,
   expect,

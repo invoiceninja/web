@@ -1,8 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { request as playwrightRequest } from '@playwright/test';
+import { newApiRequestContext } from './api-helpers';
 import type { ApiFixture } from './fixtures';
 import { waitForDebouncedCommit } from './helpers';
-import { newApiRequestContext } from './api-helpers';
 
 export const PARTIAL_PAYMENT_FLOAT_CASES = [
   { invoiceTotal: 100, amountPaid: 33.33 },

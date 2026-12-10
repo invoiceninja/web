@@ -6,9 +6,11 @@ import {
   uniqueName,
 } from '$tests/e2e/fixtures';
 import { emailForCurrentAccount } from '$tests/e2e/accounts';
-import type { ApiContext } from '$tests/e2e/api-helpers';
-import { request, type Page } from '@playwright/test';
-import { newApiRequestContext } from './api-helpers';
+import {
+  type ApiContext,
+  newApiRequestContext,
+} from '$tests/e2e/api-helpers';
+import { type Page } from '@playwright/test';
 
 resetAccountBeforeAll();
 

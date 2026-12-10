@@ -5,7 +5,7 @@ import {
   expect,
   type ApiFixture,
 } from '$tests/e2e/fixtures';
-import { Locator, request as playwrightRequest, Page } from '@playwright/test';
+import { Locator, Page } from '@playwright/test';
 import { newApiRequestContext } from './api-helpers';
 
 resetAccountBeforeAll();

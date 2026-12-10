@@ -7,11 +7,7 @@ import {
   type ApiFixture,
 } from '$tests/e2e/fixtures';
 import { newApiRequestContext, type EntityType } from '$tests/e2e/api-helpers';
-import {
-  request as playwrightRequest,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 
 resetAccountBeforeAll();
 
