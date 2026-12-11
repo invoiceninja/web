@@ -10,9 +10,11 @@
 
 import { AxiosError } from 'axios';
 import classNames from 'classnames';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { useColorScheme } from '$app/common/colors';
+import { captureCampaignVisit } from '$app/common/helpers/campaign-attribution';
 import {
   authenticatePasskey,
   PublicKeyCredentialRequestOptionsJSON,
@@ -66,6 +68,11 @@ export function Login() {
   const login = useLogin();
   const loginPrecheck = useLoginPrecheck();
   const isWebAuthnSupported = useWebAuthnSupport();
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    captureCampaignVisit('/login', searchParams);
+  }, []);
 
   const isEmailStep = step === 'email';
 

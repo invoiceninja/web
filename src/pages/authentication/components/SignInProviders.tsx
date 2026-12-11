@@ -17,10 +17,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { v4 } from 'uuid';
 import { useColorScheme } from '$app/common/colors';
 import { AuthenticationTypes } from '$app/common/dtos/authentication';
 import { endpoint } from '$app/common/helpers';
+import {
+  CampaignSignupMethod,
+  reportCampaignRegistration,
+} from '$app/common/helpers/campaign-attribution';
 import { clearTabCompany } from '$app/common/helpers/company-session';
 import { request } from '$app/common/helpers/request';
 import { toast } from '$app/common/helpers/toast/toast';
@@ -79,8 +84,13 @@ export function SignInProviderButton(props: SignInProviderButtonProps) {
 export function SignInProviders() {
   const dispatch = useDispatch();
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
-  const login = (response: AxiosResponse) => {
+  const login = (
+    response: AxiosResponse,
+    signupMethod: Exclude<CampaignSignupMethod, 'email'>
+  ) => {
     clearTabCompany();
     localStorage.removeItem('X-CURRENT-INDEX');
 
@@ -93,6 +103,18 @@ export function SignInProviders() {
       companyUsers.findIndex(
         (companyUser) => companyUser.company.id === defaultCompanyId
       ) || 0;
+
+    const activeCompanyUser = companyUsers[currentIndex] ?? companyUsers[0];
+
+    reportCampaignRegistration({
+      userId: activeCompanyUser.user.id,
+      email: activeCompanyUser.user.email,
+      accountKey: activeCompanyUser.account.key,
+      signupMethod,
+      userCreatedAt: activeCompanyUser.user.created_at,
+      landingPath: location.pathname || '/login',
+      searchParameters: searchParams,
+    });
 
     dispatch(
       authenticate({
@@ -121,19 +143,19 @@ export function SignInProviders() {
           token,
         }
       )
-    ).then((response) => login(response));
+    ).then((response) => login(response, 'google'));
   };
 
   const handleApple = (response: any) => {
     request('POST', endpoint('/api/v1/oauth_login?provider=apple'), {
       id_token: response.authorization.id_token,
-    }).then((response) => login(response));
+    }).then((response) => login(response, 'apple'));
   };
 
   const handleMicrosoft = (token: string) => {
     request('POST', endpoint('/api/v1/oauth_login?provider=microsoft'), {
       accessToken: token,
-    }).then((response) => login(response));
+    }).then((response) => login(response, 'microsoft'));
   };
 
   const containerRef = useRef<HTMLDivElement>(null);

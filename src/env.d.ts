@@ -25,6 +25,7 @@ interface ImportMetaEnv extends Readonly<Record<string, string>> {
   readonly VITE_SENTRY_RELEASE: string;
   readonly VITE_SENTRY_TRACES_SAMPLE_RATE: string;
   readonly VITE_SENTRY_TRACE_PROPAGATION_TARGETS: string;
+  readonly VITE_ATTRIBUTION_WORKER_URL: string;
 }
 
 interface ImportMeta {

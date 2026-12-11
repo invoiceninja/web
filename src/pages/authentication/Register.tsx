@@ -15,6 +15,10 @@ import { useDispatch } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import { useTurnstile } from 'react-turnstile';
 import { useColorScheme } from '$app/common/colors';
+import {
+  captureCampaignVisit,
+  reportCampaignRegistration,
+} from '$app/common/helpers/campaign-attribution';
 import { clearTabCompany } from '$app/common/helpers/company-session';
 import { request } from '$app/common/helpers/request';
 import { useTitle } from '$app/common/hooks/useTitle';
@@ -120,12 +124,23 @@ export function Register() {
       ['cf-turnstile']: turnstileToken,
     })
       .then((response: AxiosResponse) => {
+        const createdCompanyUser = response.data.data[0];
+
+        reportCampaignRegistration({
+          userId: createdCompanyUser.user.id,
+          email: createdCompanyUser.user.email,
+          accountKey: createdCompanyUser.account.key,
+          signupMethod: 'email',
+          landingPath: '/register',
+          searchParameters: searchParams,
+        });
+
         clearTabCompany();
 
         dispatch(
           register({
-            token: response.data.data[0].token.token,
-            user: response.data.data[0].user,
+            token: createdCompanyUser.token.token,
+            user: createdCompanyUser.user,
           })
         );
 
@@ -145,6 +160,10 @@ export function Register() {
   };
 
   const colors = useColorScheme();
+
+  useEffect(() => {
+    captureCampaignVisit('/register', searchParams);
+  }, []);
 
   useEffect(() => {
     if (turnstileToken && formRef.current) {
