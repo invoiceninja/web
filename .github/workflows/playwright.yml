@@ -114,7 +114,7 @@ jobs:
           php artisan serve --port=8000 &
 
       - name: Checkout React FrontEnd
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: invoiceninja/web
           ref: ${{ github.head_ref || github.ref_name }}
