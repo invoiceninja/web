@@ -1,0 +1,397 @@
+import { createStore, Provider } from 'jotai';
+import { createElement } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Client } from '$app/common/interfaces/client';
+import type { Company } from '$app/common/interfaces/company.interface';
+import type { Currency } from '$app/common/interfaces/currency';
+import type { Invoice } from '$app/common/interfaces/invoice';
+import type { Product } from '$app/common/interfaces/product';
+import { invoiceAtom } from '$app/pages/invoices/common/atoms';
+
+const mocks = vi.hoisted(() => ({
+  company: {
+    id: 'company-1',
+    enabled_tax_rates: 1,
+    enabled_item_tax_rates: 0,
+    custom_fields: {},
+    settings: {
+      currency_id: '1',
+      inclusive_taxes: false,
+      tax_name1: 'GST',
+      tax_rate1: 10,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    },
+  } as unknown as Company,
+  search: '',
+  pathname: '/invoices/guided',
+  navigate: vi.fn(),
+  request: vi.fn(),
+}));
+
+vi.mock('$app/common/hooks/useCurrentCompany', () => ({
+  useCurrentCompany: () => mocks.company,
+}));
+
+vi.mock('$app/common/hooks/useRefreshCompanyUsers', () => ({
+  useRefreshCompanyUsers: () => vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('$app/common/hooks/useResolveCurrency', () => ({
+  useResolveCurrency: () => () =>
+    ({
+      id: '1',
+      name: 'US Dollar',
+      code: 'USD',
+      symbol: '$',
+      precision: 2,
+      thousand_separator: ',',
+      decimal_separator: '.',
+      swap_currency_symbol: false,
+      exchange_rate: 1,
+    }) as Currency,
+}));
+
+vi.mock('$app/common/helpers/request', () => ({
+  request: (...args: unknown[]) => mocks.request(...args),
+}));
+
+vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ pathname: mocks.pathname }),
+  useNavigate: () => mocks.navigate,
+  useSearchParams: () => [new URLSearchParams(mocks.search)],
+}));
+
+import {
+  productFields,
+  productToItem,
+} from '$app/pages/invoices/wizard/common/helpers/work-rows';
+import {
+  useWizard,
+  type Wizard,
+} from '$app/pages/invoices/wizard/common/hooks/useWizard';
+
+const blankInvoice = (overrides: Partial<Invoice> = {}): Invoice =>
+  ({
+    id: '',
+    client_id: '',
+    date: '2026-12-17',
+    due_date: '',
+    uses_inclusive_taxes: false,
+    tax_name1: '',
+    tax_rate1: 0,
+    tax_name2: '',
+    tax_rate2: 0,
+    tax_name3: '',
+    tax_rate3: 0,
+    line_items: [],
+    invitations: [],
+    discount: 0,
+    is_amount_discount: false,
+    custom_surcharge1: 0,
+    custom_surcharge2: 0,
+    custom_surcharge3: 0,
+    custom_surcharge4: 0,
+    custom_surcharge_tax1: false,
+    custom_surcharge_tax2: false,
+    custom_surcharge_tax3: false,
+    custom_surcharge_tax4: false,
+    ...overrides,
+  }) as unknown as Invoice;
+
+const makeClient = (overrides: Partial<Client> = {}): Client =>
+  ({
+    id: 'client-1',
+    name: 'Acme Corp',
+    display_name: 'Acme Corp',
+    is_tax_exempt: false,
+    settings: {},
+    contacts: [
+      { id: 'contact-1', email: 'billing@acme.test', send_email: true },
+    ],
+    ...overrides,
+  }) as unknown as Client;
+
+const makeProduct = (overrides: Partial<Product> = {}): Product =>
+  ({
+    id: 'prod-1',
+    product_key: 'consulting',
+    notes: 'Consulting',
+    price: 100,
+    cost: 0,
+    quantity: 1,
+    tax_id: '1',
+    tax_name1: '',
+    tax_rate1: 0,
+    tax_name2: '',
+    tax_rate2: 0,
+    tax_name3: '',
+    tax_rate3: 0,
+    ...overrides,
+  }) as unknown as Product;
+
+let renderer: ReactTestRenderer | undefined;
+
+async function mountWizard(seededAtom?: Invoice) {
+  const store = createStore();
+
+  if (seededAtom) {
+    store.set(invoiceAtom, seededAtom);
+  }
+
+  let current!: Wizard;
+
+  function Harness() {
+    current = useWizard();
+    return null;
+  }
+
+  await act(async () => {
+    renderer = create(
+      createElement(Provider, { store }, createElement(Harness))
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  return { getWizard: () => current };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.search = '';
+  mocks.pathname = '/invoices/guided';
+  mocks.company = {
+    id: 'company-1',
+    enabled_tax_rates: 1,
+    enabled_item_tax_rates: 0,
+    custom_fields: {},
+    settings: {
+      currency_id: '1',
+      inclusive_taxes: false,
+      tax_name1: 'GST',
+      tax_rate1: 10,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    },
+  } as unknown as Company;
+  mocks.request.mockResolvedValue({
+    data: { data: blankInvoice() },
+  });
+});
+
+afterEach(() => {
+  if (renderer) {
+    act(() => {
+      renderer?.unmount();
+    });
+    renderer = undefined;
+  }
+});
+
+describe('useWizard default taxes (Issue #1)', () => {
+  test('applies company default invoice tax on attachClient and includes it in wizard totals', async () => {
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient());
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Service',
+          cost: 100,
+          quantity: 1,
+          tax_name1: '',
+          tax_rate1: 0,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    const wizard = getWizard();
+    expect(wizard.invoice?.tax_name1).toBe('GST');
+    expect(wizard.invoice?.tax_rate1).toBe(10);
+    expect(wizard.totals.subtotal).toBe(100);
+    expect(wizard.totals.total).toBe(110);
+    expect(wizard.totals.taxRows).toEqual([{ name: 'GST 10 %', total: 10 }]);
+  });
+
+  test('resolves invoice taxes in client > group > company priority when multiple rates are enabled', async () => {
+    mocks.company.enabled_tax_rates = 2;
+    mocks.company.settings.tax_name1 = 'CompanyTax1';
+    mocks.company.settings.tax_rate1 = 5;
+    mocks.company.settings.tax_name2 = 'CompanyTax2';
+    mocks.company.settings.tax_rate2 = 8;
+
+    const { getWizard } = await mountWizard();
+
+    const client = makeClient({
+      settings: { tax_name1: 'ClientTax1', tax_rate1: 12 },
+      group_settings: {
+        settings: {
+          tax_name1: 'GroupTax1',
+          tax_rate1: 7,
+          tax_name2: 'GroupTax2',
+          tax_rate2: 15,
+        },
+      } as unknown as Client['group_settings'],
+    });
+
+    act(() => {
+      getWizard().attachClient(client);
+    });
+
+    const wizard = getWizard();
+    expect(wizard.invoice?.tax_name1).toBe('ClientTax1');
+    expect(wizard.invoice?.tax_rate1).toBe(12);
+    expect(wizard.invoice?.tax_name2).toBe('GroupTax2');
+    expect(wizard.invoice?.tax_rate2).toBe(15);
+  });
+
+  test('does not apply default invoice taxes for tax-exempt client and clears previously applied defaults', async () => {
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'taxable-client' }));
+    });
+    expect(getWizard().invoice?.tax_name1).toBe('GST');
+    expect(getWizard().invoice?.tax_rate1).toBe(10);
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({ id: 'exempt-client', is_tax_exempt: true })
+      );
+    });
+
+    expect(getWizard().invoice?.tax_name1).toBe('');
+    expect(getWizard().invoice?.tax_rate1).toBe(0);
+  });
+
+  test('applies default invoice taxes on non-clone handoff (?action=invoice_expense)', async () => {
+    mocks.search = 'action=invoice_expense';
+    const handedOff = blankInvoice({
+      client_id: 'client-1',
+    });
+    mocks.request.mockResolvedValue({
+      data: {
+        data: makeClient({ id: 'client-1' }),
+      },
+    });
+
+    const { getWizard } = await mountWizard(handedOff);
+
+    expect(mocks.request).toHaveBeenCalledWith(
+      'GET',
+      expect.stringContaining(
+        '/api/v1/clients/client-1?include=group_settings'
+      ),
+      {},
+      { skipIntercept: true }
+    );
+    expect(getWizard().invoice?.tax_name1).toBe('GST');
+    expect(getWizard().invoice?.tax_rate1).toBe(10);
+  });
+
+  test('preserves existing invoice taxes during clone handoff (?action=clone)', async () => {
+    mocks.search = 'action=clone';
+    const cloned = blankInvoice({
+      client_id: 'client-1',
+      tax_name1: 'LegacyTax',
+      tax_rate1: 21,
+    });
+    mocks.request.mockResolvedValue({
+      data: {
+        data: makeClient({ id: 'client-1' }),
+      },
+    });
+
+    const { getWizard } = await mountWizard(cloned);
+
+    expect(getWizard().invoice?.tax_name1).toBe('LegacyTax');
+    expect(getWizard().invoice?.tax_rate1).toBe(21);
+  });
+});
+
+describe('wizard productFields / productToItem default line taxes (Issue #1)', () => {
+  test('applies company default line tax when enabled_item_tax_rates is 1 and invoice taxes are disabled', () => {
+    const company = {
+      ...mocks.company,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 1,
+    } as Company;
+
+    const item = productToItem(makeProduct(), company, makeClient());
+
+    expect(item.tax_name1).toBe('GST');
+    expect(item.tax_rate1).toBe(10);
+  });
+
+  test('fills both slots 1 and 2 when enabled_item_tax_rates is 2 and invoice taxes are disabled', () => {
+    const company = {
+      ...mocks.company,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 2,
+      settings: {
+        ...mocks.company.settings,
+        tax_name1: 'StateTax',
+        tax_rate1: 6,
+        tax_name2: 'CityTax',
+        tax_rate2: 2,
+      },
+    } as Company;
+
+    const fields = productFields(makeProduct(), company, makeClient());
+
+    expect(fields.tax_name1).toBe('StateTax');
+    expect(fields.tax_rate1).toBe(6);
+    expect(fields.tax_name2).toBe('CityTax');
+    expect(fields.tax_rate2).toBe(2);
+  });
+
+  test('preserves product taxes and skips default line taxes when enabled_tax_rates > 0 or client is tax-exempt', () => {
+    const companyLine = {
+      ...mocks.company,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 1,
+    } as Company;
+
+    const customProduct = productFields(
+      makeProduct({ tax_name1: 'VAT', tax_rate1: 20 }),
+      companyLine,
+      makeClient()
+    );
+    expect(customProduct.tax_name1).toBe('VAT');
+    expect(customProduct.tax_rate1).toBe(20);
+
+    const companyWithInvoiceTax = {
+      ...mocks.company,
+      enabled_tax_rates: 1,
+      enabled_item_tax_rates: 1,
+    } as Company;
+    const withInvoiceTax = productFields(
+      makeProduct(),
+      companyWithInvoiceTax,
+      makeClient()
+    );
+    expect(withInvoiceTax.tax_name1).toBe('');
+    expect(withInvoiceTax.tax_rate1).toBe(0);
+
+    const exemptClient = productFields(
+      makeProduct(),
+      companyLine,
+      makeClient({ is_tax_exempt: true })
+    );
+    expect(exemptClient.tax_name1).toBe('');
+    expect(exemptClient.tax_rate1).toBe(0);
+  });
+});
