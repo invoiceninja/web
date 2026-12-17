@@ -10,6 +10,8 @@
 
 import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useColorScheme } from '$app/common/colors';
+import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
+import { Client } from '$app/common/interfaces/client';
 import { InvoiceItem } from '$app/common/interfaces/invoice-item';
 import { Modal } from '$app/components/Modal';
 import { Spinner } from '$app/components/Spinner';
@@ -22,6 +24,7 @@ interface Props {
   open: boolean;
   source: WorkSource;
   clientId: string;
+  client?: Client;
   exclude?: string[];
   onClose: () => void;
   onPick: (item: InvoiceItem) => void;
@@ -31,6 +34,7 @@ export function WorkPicker({
   open,
   source,
   clientId,
+  client,
   exclude = [],
   onClose,
   onPick,
@@ -38,6 +42,7 @@ export function WorkPicker({
   const colors = useColorScheme();
   const [t] = useTranslation();
   const formatMoney = useFormatMoney();
+  const company = useCurrentCompany();
 
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<WorkRow[]>([]);
@@ -58,7 +63,7 @@ export function WorkPicker({
 
     setLoading(true);
 
-    loadWorkRows(source, query, clientId)
+    loadWorkRows(source, query, clientId, company, client)
       .then((result) => !cancelled && setRows(result))
       .catch(() => !cancelled && setRows([]))
       .finally(() => !cancelled && setLoading(false));
@@ -66,7 +71,7 @@ export function WorkPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, source, query, clientId]);
+  }, [open, source, query, clientId, company, client]);
 
   const visible = rows.filter((row) => !exclude.includes(row.id));
 

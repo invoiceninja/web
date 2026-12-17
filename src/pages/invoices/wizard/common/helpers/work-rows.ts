@@ -11,6 +11,8 @@
 import { blankLineItem } from '$app/common/constants/blank-line-item';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
+import { Client } from '$app/common/interfaces/client';
+import { Company } from '$app/common/interfaces/company.interface';
 import { Expense } from '$app/common/interfaces/expense';
 import {
   InvoiceItem,
@@ -19,6 +21,7 @@ import {
 import { Product } from '$app/common/interfaces/product';
 import { Task } from '$app/common/interfaces/task';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
+import { defaultLineItemTaxes } from './tax-slots';
 
 export type WorkSource = 'saved' | 'work';
 
@@ -31,31 +34,36 @@ export interface WorkRow {
   build: () => InvoiceItem;
 }
 
-export const productFields = (product: Product): Partial<InvoiceItem> => {
+export const productFields = (
+  product: Product,
+  company?: Company,
+  client?: Client
+): Partial<InvoiceItem> => {
   return {
     type_id: InvoiceItemType.Product,
     product_key: product.product_key,
     notes: product.notes || product.product_key,
     cost: product.price,
     quantity: product.quantity || 1,
-    tax_name1: product.tax_name1,
-    tax_rate1: product.tax_rate1,
-    tax_name2: product.tax_name2,
-    tax_rate2: product.tax_rate2,
-    tax_name3: product.tax_name3,
-    tax_rate3: product.tax_rate3,
+    ...defaultLineItemTaxes(product, company, client),
     tax_id: product.tax_id || '1',
   };
 };
 
-export const productToItem = (product: Product): InvoiceItem => {
-  return { ...blankLineItem(), ...productFields(product) };
+export const productToItem = (
+  product: Product,
+  company?: Company,
+  client?: Client
+): InvoiceItem => {
+  return { ...blankLineItem(), ...productFields(product, company, client) };
 };
 
 export const loadWorkRows = (
   source: WorkSource,
   query: string,
-  clientId: string
+  clientId: string,
+  company?: Company,
+  client?: Client
 ): Promise<WorkRow[]> => {
   if (source === 'saved') {
     return request(
@@ -72,7 +80,7 @@ export const loadWorkRows = (
         title: product.product_key || product.notes,
         detail: product.product_key ? product.notes : undefined,
         amount: product.price,
-        build: () => productToItem(product),
+        build: () => productToItem(product, company, client),
       }))
     );
   }

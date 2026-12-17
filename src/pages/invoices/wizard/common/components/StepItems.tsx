@@ -144,7 +144,7 @@ export function StepItems({ wizard, embedded }: Props) {
     wizard.setLineItems(
       items.map((existing, position) =>
         position === index
-          ? { ...existing, ...productFields(product) }
+          ? { ...existing, ...productFields(product, company, wizard.client) }
           : existing
       )
     );
@@ -529,6 +529,7 @@ export function StepItems({ wizard, embedded }: Props) {
         open={picker !== null}
         source={picker ?? 'saved'}
         clientId={clientId}
+        client={wizard.client}
         exclude={usedWork}
         onClose={() => setPicker(null)}
         onPick={(item) => {
