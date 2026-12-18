@@ -14,7 +14,11 @@ import { useDispatch } from 'react-redux';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { toast } from '$app/common/helpers/toast/toast';
-import { useShouldUpdateCompany } from '$app/common/hooks/useCurrentCompany';
+import { useAdmin } from '$app/common/hooks/permissions/useHasPermission';
+import {
+  useCurrentCompany,
+  useShouldUpdateCompany,
+} from '$app/common/hooks/useCurrentCompany';
 import { useCurrentSettingsLevel } from '$app/common/hooks/useCurrentSettingsLevel';
 import { useInjectCompanyChanges } from '$app/common/hooks/useInjectCompanyChanges';
 import { $refetch } from '$app/common/hooks/useRefetch';
@@ -27,6 +31,10 @@ import { useUpdateClientSettings } from '$app/pages/clients/common/hooks/useUpda
 import { hasLanguageChanged as hasLanguageChangedAtom } from '$app/pages/settings/localization/common/atoms';
 import { useHandleUpdate } from '../../group-settings/common/hooks/useHandleUpdate';
 import { companySettingsErrorsAtom } from '../atoms';
+import {
+  haveInvoiceReminderSettingsChanged,
+  triggerInvoiceRemindersUpdate,
+} from '../helpers/invoice-reminders';
 
 interface SaveOptions {
   excludeToasters?: boolean;
@@ -43,6 +51,8 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
   const dispatch = useDispatch();
 
   const companyChanges = useInjectCompanyChanges();
+  const currentCompany = useCurrentCompany();
+  const { isAdmin } = useAdmin();
 
   const shouldUpdate = useShouldUpdateCompany();
   const handleUpdateGroupSettings = useHandleUpdate({});
@@ -94,6 +104,13 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
       endpointUrl += '?sync_send_time=' + syncSendTime;
     }
 
+    const shouldUpdateReminders =
+      isAdmin &&
+      haveInvoiceReminderSettingsChanged(
+        currentCompany?.settings,
+        companyChanges?.settings
+      );
+
     return request(
       'PUT',
       endpoint(endpointUrl, { id: companyChanges?.id }),
@@ -102,6 +119,10 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
       .then((response) => {
         dispatch(updateRecord({ object: 'company', data: response.data.data }));
         dispatch(resetChanges('company'));
+
+        if (shouldUpdateReminders) {
+          triggerInvoiceRemindersUpdate();
+        }
 
         !adjustedExcludeToaster && toast.dismiss();
 
