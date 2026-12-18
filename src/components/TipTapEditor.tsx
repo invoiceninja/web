@@ -551,6 +551,15 @@ const EditorWrapper = styled.div<{ theme: ThemeProps }>`
       margin: 0 0 1em;
     }
 
+    p.is-editor-empty:first-child::before {
+      color: ${(props) => props.theme.placeholderColor};
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      pointer-events: none;
+      white-space: pre-wrap;
+    }
+
     h1 {
       font-size: 2em;
       margin: 0.67em 0;
@@ -1078,7 +1087,7 @@ export function TipTapEditor({
   label,
   disabled,
   parentBoxClassName,
-  placeholder = 'Start typing...',
+  placeholder = '',
   minHeight = '12.5rem',
 }: TipTapEditorProps) {
   const [t] = useTranslation();
@@ -1093,6 +1102,13 @@ export function TipTapEditor({
   const [textColor, setTextColor] = useState<string>('#000000');
   const [currentValue, setCurrentValue] = useState<string | undefined>();
   const [backgroundColor, setBackgroundColor] = useState<string>('#FFFF00');
+  const placeholderRef = useRef(placeholder);
+  placeholderRef.current = placeholder;
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
+  const onValueChangeRef = useRef(onValueChange);
+  onValueChangeRef.current = onValueChange;
+  const pendingHtmlRef = useRef<string | undefined>(undefined);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -1110,7 +1126,7 @@ export function TipTapEditor({
       }),
       CustomParagraph,
       Placeholder.configure({
-        placeholder,
+        placeholder: () => placeholderRef.current,
       }),
       CustomLink.configure({
         openOnClick: false,
@@ -1163,13 +1179,18 @@ export function TipTapEditor({
     ],
     content: currentValue,
     editable: !disabled,
-    onUpdate: ({ editor }) => setCurrentValue(editor.getHTML()),
+    onUpdate: ({ editor }) => {
+      const html = editor.getHTML();
+      pendingHtmlRef.current = editor.getText() ? html : '';
+      setCurrentValue(html);
+    },
   });
 
   useDebounce(
     () => {
       if (typeof currentValue === 'string' && editor) {
         const htmlContent = editor.getText() ? currentValue : '';
+        pendingHtmlRef.current = undefined;
 
         if (htmlContent !== value) {
           onValueChange(htmlContent);
@@ -1183,15 +1204,35 @@ export function TipTapEditor({
   useEffect(() => {
     if (!editor) return;
 
-    const editorHTML = editor.getHTML();
+    const editorHTML = editor.getText() ? editor.getHTML() : '';
     const shouldUpdate =
       value !== undefined && value !== editorHTML && !editor.isFocused;
 
     if (shouldUpdate) {
-      editor.commands.setContent(value);
+      pendingHtmlRef.current = undefined;
+      editor.commands.setContent(value, { emitUpdate: false });
       setCurrentValue(value);
     }
   }, [value, editor]);
+
+  useEffect(
+    () => () => {
+      if (
+        typeof pendingHtmlRef.current === 'string' &&
+        pendingHtmlRef.current !== latestValueRef.current
+      ) {
+        onValueChangeRef.current(pendingHtmlRef.current);
+        pendingHtmlRef.current = undefined;
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) {
+      editor.view.dispatch(editor.state.tr);
+    }
+  }, [placeholder, editor]);
 
   useEffect(() => {
     if (editor) {
@@ -1271,6 +1312,7 @@ export function TipTapEditor({
 
   const applyHtmlCode = useCallback(() => {
     if (!editor) return;
+    pendingHtmlRef.current = undefined;
     editor.commands.setContent(htmlCode);
     onValueChange(htmlCode);
     setHtmlModal(false);
