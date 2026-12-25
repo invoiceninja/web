@@ -182,6 +182,7 @@ vi.mock('$app/components/forms', () => ({
 import { QuickLogTimeModal } from '$app/pages/tasks/common/components/QuickLogTimeModal';
 import { useAddTasksOnInvoice } from '$app/pages/tasks/common/hooks/useAddTasksOnInvoice';
 import { useInvoiceTask } from '$app/pages/tasks/common/hooks/useInvoiceTask';
+import { resolveTaskRate } from '$app/pages/tasks/common/hooks/useResolveTaskRate';
 
 const makeTask = (overrides: Partial<Task> = {}): Task =>
   ({
@@ -371,5 +372,280 @@ describe('Task rate fallback when invoicing tasks (Issue #25)', () => {
     expect(method).toBe('POST');
     expect(url).toBe('/api/v1/tasks');
     expect(payload).not.toHaveProperty('rate');
+  });
+
+  test('resolveTaskRate respects explicit $0 client and group settings while skipping unset values', () => {
+    const groupSettings = [
+      {
+        id: 'group-paid',
+        settings: { default_task_rate: 75 },
+      },
+      {
+        id: 'group-zero',
+        settings: { default_task_rate: 0 },
+      },
+    ] as unknown as GroupSettings[];
+
+    // Explicit $0 on client does not fall back to group or company
+    expect(
+      resolveTaskRate(
+        {
+          rate: 0,
+          client: {
+            id: 'client-1',
+            group_settings_id: 'group-paid',
+            settings: { default_task_rate: 0 },
+          } as unknown as Client,
+        },
+        mocks.company,
+        groupSettings
+      )
+    ).toBe(0);
+
+    // Explicit $0 on group (via groupSettings list) does not fall back to company
+    expect(
+      resolveTaskRate(
+        {
+          rate: 0,
+          client: {
+            id: 'client-1',
+            group_settings_id: 'group-zero',
+            settings: {},
+          } as unknown as Client,
+        },
+        mocks.company,
+        groupSettings
+      )
+    ).toBe(0);
+
+    // Explicit $0 on embedded client.group_settings does not fall back to company
+    expect(
+      resolveTaskRate(
+        {
+          rate: 0,
+          client: {
+            id: 'client-1',
+            group_settings_id: 'group-zero',
+            settings: {},
+            group_settings: {
+              id: 'group-zero',
+              settings: { default_task_rate: 0 },
+            },
+          } as unknown as Client,
+        },
+        mocks.company,
+        []
+      )
+    ).toBe(0);
+
+    // Unset / empty string / null / undefined client & group settings skip to next level
+    for (const unsetValue of [undefined, null, '', '   ']) {
+      expect(
+        resolveTaskRate(
+          {
+            rate: 0,
+            client: {
+              id: 'client-1',
+              group_settings_id: 'group-paid',
+              settings: { default_task_rate: unsetValue },
+            } as unknown as Client,
+          },
+          mocks.company,
+          groupSettings
+        )
+      ).toBe(75);
+
+      expect(
+        resolveTaskRate(
+          {
+            rate: 0,
+            client: {
+              id: 'client-1',
+              group_settings_id: 'group-unset',
+              settings: { default_task_rate: unsetValue },
+              group_settings: {
+                id: 'group-unset',
+                settings: { default_task_rate: unsetValue },
+              },
+            } as unknown as Client,
+          },
+          mocks.company,
+          []
+        )
+      ).toBe(50);
+    }
+
+    // task.rate = 0 and project.task_rate = 0 still fall back to client -> group -> company
+    expect(
+      resolveTaskRate(
+        {
+          rate: 0,
+          project: { id: 'proj-1', task_rate: 0 } as Project,
+          client: {
+            id: 'client-1',
+            group_settings_id: 'group-paid',
+            settings: {},
+          } as unknown as Client,
+        },
+        mocks.company,
+        groupSettings
+      )
+    ).toBe(75);
+
+    // Embedded client.group_settings resolves group rate when groupSettings list is empty
+    expect(
+      resolveTaskRate(
+        {
+          rate: 0,
+          client: {
+            id: 'client-1',
+            group_settings_id: 'group-paid',
+            settings: {},
+            group_settings: {
+              id: 'group-paid',
+              settings: { default_task_rate: 85 },
+            },
+          } as unknown as Client,
+        },
+        mocks.company,
+        []
+      )
+    ).toBe(85);
+  });
+
+  test('useInvoiceTask keeps explicit $0 client and group rates and does not fall back to company', async () => {
+    mocks.groupSettings = [
+      {
+        id: 'group-paid',
+        settings: { default_task_rate: 75 },
+      } as unknown as GroupSettings,
+      {
+        id: 'group-zero',
+        settings: { default_task_rate: 0 },
+      } as unknown as GroupSettings,
+    ];
+
+    const clientZeroTask = makeTask({
+      id: 't-client-zero',
+      rate: 0,
+      client: {
+        id: 'client-1',
+        group_settings_id: 'group-paid',
+        settings: { default_task_rate: 0 },
+      } as unknown as Client,
+    });
+    const groupZeroTask = makeTask({
+      id: 't-group-zero',
+      rate: 0,
+      client: {
+        id: 'client-2',
+        group_settings_id: 'group-zero',
+        settings: {},
+      } as unknown as Client,
+    });
+
+    await useInvoiceTask()([clientZeroTask, groupZeroTask]);
+
+    const invoice = mocks.setInvoice.mock.lastCall![0] as Invoice;
+    expect(
+      invoice.line_items.map((item) => ({
+        task_id: item.task_id,
+        cost: item.cost,
+        line_total: item.line_total,
+      }))
+    ).toEqual([
+      { task_id: 't-client-zero', cost: 0, line_total: 0 },
+      { task_id: 't-group-zero', cost: 0, line_total: 0 },
+    ]);
+  });
+
+  test('useInvoiceTask fetches client with group_settings when task.client lacks group_settings', async () => {
+    mocks.groupSettings = [];
+    mocks.clientFind.mockImplementation(async (id: string) => {
+      if (id === 'client-paid-group') {
+        return {
+          id,
+          group_settings_id: 'group-1',
+          settings: {},
+          group_settings: {
+            id: 'group-1',
+            settings: { default_task_rate: 95 },
+          },
+        };
+      }
+
+      return {
+        id,
+        group_settings_id: 'group-zero',
+        settings: {},
+        group_settings: {
+          id: 'group-zero',
+          settings: { default_task_rate: 0 },
+        },
+      };
+    });
+
+    const paidGroupTask = makeTask({
+      id: 't-fetch-group-paid',
+      rate: 0,
+      client_id: 'client-paid-group',
+      client: {
+        id: 'client-paid-group',
+        group_settings_id: 'group-1',
+        settings: {},
+      } as unknown as Client,
+    });
+    const zeroGroupTask = makeTask({
+      id: 't-fetch-group-zero',
+      rate: 0,
+      client_id: 'client-zero-group',
+      client: {
+        id: 'client-zero-group',
+        group_settings_id: 'group-zero',
+        settings: {},
+      } as unknown as Client,
+    });
+
+    await useInvoiceTask()([paidGroupTask]);
+
+    expect(mocks.clientFind).toHaveBeenCalledWith('client-paid-group');
+    let invoice = mocks.setInvoice.mock.lastCall![0] as Invoice;
+    expect(invoice.line_items[0]).toMatchObject({
+      task_id: 't-fetch-group-paid',
+      cost: 95,
+      line_total: 95,
+    });
+
+    await useInvoiceTask()([zeroGroupTask]);
+
+    expect(mocks.clientFind).toHaveBeenCalledWith('client-zero-group');
+    invoice = mocks.setInvoice.mock.lastCall![0] as Invoice;
+    expect(invoice.line_items[0]).toMatchObject({
+      task_id: 't-fetch-group-zero',
+      cost: 0,
+      line_total: 0,
+    });
+  });
+
+  test('useInvoiceTask skips client fetch when project.task_rate is already positive', async () => {
+    const projectRateTask = makeTask({
+      id: 't-proj-only',
+      rate: 0,
+      client_id: 'client-1',
+      project_id: 'proj-1',
+      project: { id: 'proj-1', task_rate: 120 } as Project,
+    });
+
+    await useInvoiceTask()([projectRateTask]);
+
+    expect(mocks.clientFind).not.toHaveBeenCalled();
+    expect(mocks.request).not.toHaveBeenCalled();
+
+    const invoice = mocks.setInvoice.mock.lastCall![0] as Invoice;
+    expect(invoice.line_items[0]).toMatchObject({
+      task_id: 't-proj-only',
+      cost: 120,
+      line_total: 120,
+    });
   });
 });
