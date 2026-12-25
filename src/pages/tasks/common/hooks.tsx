@@ -85,6 +85,7 @@ import {
 } from './helpers/calculate-time';
 import { shouldShowStartTaskButton } from './helpers/task';
 import { useInvoiceTask } from './hooks/useInvoiceTask';
+import { resolveTaskRate } from './hooks/useResolveTaskRate';
 import { useStart } from './hooks/useStart';
 import { useStop } from './hooks/useStop';
 import { useColorScheme } from '$app/common/colors';
@@ -301,7 +302,7 @@ export function useTaskColumns() {
       label: t('calculated_rate'),
       format: (value, task) =>
         formatMoney(
-          task.rate || company.settings.default_task_rate,
+          resolveTaskRate(task, company),
           task.client?.country_id,
           task.client?.settings.currency_id,
         ),
