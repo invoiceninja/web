@@ -47,8 +47,20 @@ vi.mock('$app/common/hooks/useNumericFormatter', () => ({
 vi.mock('$app/common/hooks/useUserNumberPrecision', () => ({
   useUserNumberPrecision: () => 2,
 }));
-vi.mock('$app/pages/clients/common/hooks/useResolveDateAndTimeClientFormat', () => ({
-  useResolveDateAndTimeClientFormat: () => async () => ({}),
+vi.mock(
+  '$app/pages/clients/common/hooks/useResolveDateAndTimeClientFormat',
+  () => ({
+    useResolveDateAndTimeClientFormat: () => async () => ({}),
+  })
+);
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ fetchQuery: vi.fn() }),
+}));
+vi.mock('$app/common/hooks/clients/useClientResolver', () => ({
+  useClientResolver: () => ({ find: vi.fn() }),
+}));
+vi.mock('$app/common/queries/group-settings', () => ({
+  useGroupSettingsQuery: () => ({ data: [] }),
 }));
 
 const task = (id: string, clientId = 'client-1') =>
@@ -67,7 +79,8 @@ const task = (id: string, clientId = 'client-1') =>
   }) as Task;
 
 const latestInvoice = () => mocks.setInvoice.mock.lastCall![0] as Invoice;
-const taskIds = (invoice: Invoice) => invoice.line_items.map(item => item.task_id);
+const taskIds = (invoice: Invoice) =>
+  invoice.line_items.map((item) => item.task_id);
 
 describe('useInvoiceTask invoice isolation', () => {
   beforeEach(() => {
@@ -99,7 +112,7 @@ describe('useInvoiceTask invoice isolation', () => {
     ['single', ['A']],
     ['bulk', ['A', 'B']],
   ])('does not carry a previous %s selection into the next invoice', async (_, ids) => {
-    await useInvoiceTask()(ids.map(id => task(id)));
+    await useInvoiceTask()(ids.map((id) => task(id)));
     expect(taskIds(latestInvoice())).toEqual(ids);
 
     // A fresh hook instance simulates returning to the task list without reloading.
