@@ -25,7 +25,6 @@ import { useInjectCompanyChanges } from '$app/common/hooks/useInjectCompanyChang
 import { useShouldDisableAdvanceSettings } from '$app/common/hooks/useShouldDisableAdvanceSettings';
 import { useTitle } from '$app/common/hooks/useTitle';
 import { Settings as CompanySettings } from '$app/common/interfaces/company.interface';
-import { TemplateBody, Templates } from '$app/common/interfaces/statics';
 import { useStaticsQuery } from '$app/common/queries/statics';
 import { AdvancedSettingsPlanAlert } from '$app/components/AdvancedSettingsPlanAlert';
 import { Card, Element } from '$app/components/cards';
@@ -47,6 +46,10 @@ import { useHandleCurrentCompanyChangeProperty } from '../common/hooks/useHandle
 import { Variable } from './common/components/Variable';
 import { commonVariables } from './common/constants/variables/common-variables';
 import { paymentVariables } from './common/constants/variables/payment-variables';
+import {
+  formatTemplatePlaceholder,
+  getDefaultTemplate,
+} from './common/helpers/template-defaults';
 
 const REMINDERS = ['reminder1', 'reminder2', 'reminder3'];
 
@@ -206,18 +209,16 @@ export function TemplatesAndReminders() {
   const { data: statics } = useStaticsQuery();
 
   const [templateId, setTemplateId] = useState(
-    isCompanySettingsActive || company?.settings.email_template_invoice
+    isCompanySettingsActive ||
+      typeof company?.settings.email_template_invoice !== 'undefined'
       ? 'invoice'
       : ''
   );
 
-  const [templateBody, setTemplateBody] = useState<TemplateBody>();
   const [preview, setPreview] = useState<EmailTemplate>();
 
   const canChangeEmailTemplate = (isHosted() && !freePlan()) || isSelfHosted();
 
-  const [isInitial, setIsInitial] = useState<boolean>(true);
-  const [reminderIndex, setReminderIndex] = useState<number>(-1);
   const [isLoadingPdf, setIsLoadingPdf] = useState<boolean>(false);
 
   const showPlanAlert = useShouldDisableAdvanceSettings();
@@ -282,25 +283,32 @@ export function TemplatesAndReminders() {
     ) as keyof CompanySettings;
   };
 
-  const handleSetTemplateBody = () => {
-    if (statics?.templates && company && templateId) {
-      const existing = {
-        subject: company.settings[emailSubjectKey] as string,
-        body: company.settings[emailTemplateKey] as string,
-      };
+  const reminderIndex = REMINDERS.includes(templateId)
+    ? REMINDERS.indexOf(templateId) + 1
+    : -1;
 
-      if (existing.subject?.length > 0 || existing.body?.length > 0) {
-        setTemplateBody({ ...existing });
-      } else {
-        const template = statics.templates[templateId as keyof Templates] || {
-          subject: company.settings[emailSubjectKey] || '',
-          body: company.settings[emailTemplateKey] || '',
-        };
+  const isFieldDisabled = Boolean(disableSettingsField(emailTemplateKey));
+  const isTemplateActive = Boolean(
+    templateId && (isCompanySettingsActive || !isFieldDisabled)
+  );
 
-        setTemplateBody({ ...template });
-      }
-    }
-  };
+  const savedSubject = isTemplateActive
+    ? ((company?.settings[emailSubjectKey] as string) ?? '')
+    : '';
+  const savedBody = isTemplateActive
+    ? ((company?.settings[emailTemplateKey] as string) ?? '')
+    : '';
+
+  const defaultTemplate = useMemo(
+    () => getDefaultTemplate(statics?.templates, templateId),
+    [statics?.templates, templateId]
+  );
+
+  const bodyPlaceholder = useMemo(
+    () =>
+      isTemplateActive ? formatTemplatePlaceholder(defaultTemplate.body) : '',
+    [isTemplateActive, defaultTemplate.body]
+  );
 
   const handleSetReminderDetails = (currentReminderIndex?: number) => {
     const updatedCompanySettings = cloneDeep(company?.settings);
@@ -402,7 +410,6 @@ export function TemplatesAndReminders() {
           handleChange('settings', updatedCompanySettingsChanges);
         }
 
-        setTemplateBody(undefined);
         setPreview(undefined);
       }
     }
@@ -412,8 +419,6 @@ export function TemplatesAndReminders() {
     }
 
     if (value && templateId) {
-      handleSetTemplateBody();
-
       if (
         disableSettingsField(emailTemplateKey) &&
         REMINDERS.includes(templateId)
@@ -430,49 +435,54 @@ export function TemplatesAndReminders() {
     }
   };
 
+  const hasCompany = Boolean(company);
+
   useEffect(() => {
-    if (statics?.templates && company && templateId) {
-      if (REMINDERS.includes(templateId)) {
-        setReminderIndex(REMINDERS.indexOf(templateId) + 1);
-      } else {
-        setReminderIndex(-1);
-      }
-
-      const template = company?.settings[emailTemplateKey];
-
-      if (
-        isCompanySettingsActive ||
-        (template && !isCompanySettingsActive) ||
-        (templateId === 'invoice' &&
-          !template &&
-          !isCompanySettingsActive &&
-          isInitial)
-      ) {
-        handleSetTemplateBody();
-      }
-
-      isInitial && setIsInitial(false);
+    if (
+      !isTemplateActive ||
+      !statics?.templates ||
+      !hasCompany ||
+      !templateId
+    ) {
+      setPreview(undefined);
+      return;
     }
-  }, [statics, templateId]);
 
-  useEffect(() => {
-    if (templateId && templateBody) {
-      handleChange(`settings.${emailSubjectKey}`, templateBody?.subject);
-      handleChange(`settings.${emailTemplateKey}`, templateBody?.body);
+    let cancelled = false;
+    setIsLoadingPdf(true);
 
-      setIsLoadingPdf(true);
-
-      request('POST', endpoint('/api/v1/templates'), {
-        body: templateBody?.body,
-        subject: templateBody?.subject,
-        entity: '',
-        entity_id: '',
-        template: emailTemplateKey,
+    request('POST', endpoint('/api/v1/templates'), {
+      body: savedBody || defaultTemplate.body,
+      subject: savedSubject || defaultTemplate.subject,
+      entity: '',
+      entity_id: '',
+      template: emailTemplateKey,
+    })
+      .then((response) => {
+        if (!cancelled) {
+          setPreview(response.data);
+        }
       })
-        .then((response) => setPreview(response.data))
-        .finally(() => setIsLoadingPdf(false));
-    }
-  }, [templateBody]);
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingPdf(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isTemplateActive,
+    statics?.templates,
+    hasCompany,
+    templateId,
+    emailTemplateKey,
+    savedSubject,
+    savedBody,
+    defaultTemplate.subject,
+    defaultTemplate.body,
+  ]);
 
   const variables =
     templateId === 'payment' ? paymentVariables : commonVariables;
@@ -505,7 +515,6 @@ export function TemplatesAndReminders() {
               setTemplateId(value);
 
               if (!isCompanySettingsActive) {
-                setTemplateBody(undefined);
                 setPreview(undefined);
               }
             }}
@@ -517,7 +526,7 @@ export function TemplatesAndReminders() {
                   )}
                   propertyKey={emailTemplateKey}
                   labelElement={<SettingsLabel label={t('enabled')} />}
-                  defaultValue={templateId || 'invoice'}
+                  defaultValue=""
                   onCheckboxChange={(value) => handleChangingCheckbox(value)}
                 />
               ) : undefined
@@ -527,33 +536,38 @@ export function TemplatesAndReminders() {
 
         <Element
           leftSide={t('subject')}
-          disabledLabels={disableSettingsField(emailTemplateKey)}
+          disabledLabels={isFieldDisabled}
         >
           <InputField
+            key={emailSubjectKey}
             id="subject"
-            value={templateBody?.subject || ''}
-            onValueChange={(value) =>
-              setTemplateBody(
-                (current) => current && { ...current, subject: value }
-              )
-            }
-            disabled={disableSettingsField(emailTemplateKey)}
+            value={savedSubject}
+            placeholder={isTemplateActive ? defaultTemplate.subject : ''}
+            onValueChange={(value) => {
+              if (value !== savedSubject) {
+                handleChange(`settings.${emailSubjectKey}`, value);
+              }
+            }}
+            disabled={isFieldDisabled}
           />
         </Element>
 
         <Element
           leftSide={t('body')}
-          disabledLabels={disableSettingsField(emailTemplateKey)}
+          disabledLabels={isFieldDisabled}
         >
           {canChangeEmailTemplate ? (
             <MarkdownEditor
-              value={templateBody?.body || ''}
-              onChange={(value) =>
-                setTemplateBody(
-                  (current) => current && { ...current, body: value }
-                )
-              }
-              disabled={disableSettingsField(emailTemplateKey)}
+              key={emailTemplateKey}
+              value={savedBody}
+              placeholder={bodyPlaceholder}
+              handleChangeOnlyOnUserInput
+              onChange={(value) => {
+                if (value !== savedBody) {
+                  handleChange(`settings.${emailTemplateKey}`, value);
+                }
+              }}
+              disabled={isFieldDisabled}
             />
           ) : (
             <div className="flex flex-col items-start">
