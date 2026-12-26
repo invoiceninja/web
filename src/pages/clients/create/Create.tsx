@@ -57,7 +57,7 @@ export default function Create() {
       last_name: '',
       email: '',
       phone: '',
-      send_email: false,
+      send_email: true,
       cc_only: false,
     },
   ]);
