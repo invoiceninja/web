@@ -563,15 +563,7 @@ export function useActions(params?: Params) {
           actionKey="cancel_invoice"
           isCommonActionSection={!dropdown}
           tooltipText={t('cancel_invoice')}
-          onClick={() => {
-            // If Verifactu is enabled, show modal to get cancellation reason
-            // Otherwise, cancel directly without modal
-            if (verifactuEnabled) {
-              openCancelModal(invoice.id);
-            } else {
-              bulk([invoice.id], 'cancel');
-            }
-          }}
+          onClick={() => openCancelModal(invoice.id)}
           icon={MdCancel}
           disablePreventNavigation
         >
@@ -625,13 +617,12 @@ export function useActions(params?: Params) {
     actions,
     modal: (
       <>
-        {verifactuEnabled && (
-          <CancelInvoiceModal
-            visible={isCancelModalOpen}
-            onClose={closeCancelModal}
-            onConfirm={confirmCancel}
-          />
-        )}
+        <CancelInvoiceModal
+          visible={isCancelModalOpen}
+          onClose={closeCancelModal}
+          onConfirm={confirmCancel}
+          requireReason={verifactuEnabled}
+        />
         <RectifyInvoiceModal
           visible={isRectifyModalOpen}
           onClose={closeRectifyModal}

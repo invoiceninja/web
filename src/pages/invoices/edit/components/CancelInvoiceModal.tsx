@@ -19,15 +19,25 @@ import { Modal } from '$app/components/Modal';
 interface Props {
   visible: boolean;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason?: string) => void;
+  requireReason?: boolean;
 }
 
-export function CancelInvoiceModal({ visible, onClose, onConfirm }: Props) {
+export function CancelInvoiceModal({
+  visible,
+  onClose,
+  onConfirm,
+  requireReason = false,
+}: Props) {
   const [t] = useTranslation();
   const [cancellationReason, setCancellationReason] = useState('');
 
   const handleConfirm = () => {
-    onConfirm(cancellationReason);
+    if (requireReason && !cancellationReason.trim()) {
+      return;
+    }
+
+    onConfirm(requireReason ? cancellationReason : undefined);
     setCancellationReason('');
   };
 
@@ -37,26 +47,37 @@ export function CancelInvoiceModal({ visible, onClose, onConfirm }: Props) {
   };
 
   return (
-    <Modal title={t('cancel')} visible={visible} onClose={handleClose}>
+    <Modal
+      title={requireReason ? t('cancel') : t('are_you_sure')}
+      visible={visible}
+      onClose={handleClose}
+    >
       <div className="flex items-center">
         <Icon element={MdOutlineWarning} color="red" size={48} />
         <span className="font-medium text-sm ml-2 text-red-500">
-          Esto cancelará la factura y creará una factura rectificativa por el
-          importe total de la factura
+          {requireReason
+            ? 'Esto cancelará la factura y creará una factura rectificativa por el importe total de la factura'
+            : t('no_undo')}
         </span>
       </div>
-      <InputField
-        label="Motivo de la rectificación"
-        value={cancellationReason}
-        changeOverride={true}
-        onValueChange={(value: string) => setCancellationReason(value)}
-        required
-      />
+      {requireReason && (
+        <InputField
+          label="Motivo de la rectificación"
+          value={cancellationReason}
+          changeOverride={true}
+          onValueChange={(value: string) => setCancellationReason(value)}
+          required
+        />
+      )}
       <div className="flex justify-end space-x-2 mt-4">
-        <Button type="secondary" onClick={handleClose}>
+        <Button behavior="button" type="secondary" onClick={handleClose}>
           {t('cancel')}
         </Button>
-        <Button onClick={handleConfirm} disabled={!cancellationReason.trim()}>
+        <Button
+          behavior="button"
+          onClick={handleConfirm}
+          disabled={requireReason && !cancellationReason.trim()}
+        >
           {t('confirm')}
         </Button>
       </div>
