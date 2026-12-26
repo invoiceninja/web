@@ -9,7 +9,7 @@
  */
 
 import { AxiosError } from 'axios';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { cloneDeep } from 'lodash';
 import { useDispatch } from 'react-redux';
 import { activeSettingsAtom } from '$app/common/atoms/settings';
@@ -17,6 +17,7 @@ import { defaultSettings } from '$app/common/constants/blank-company-settings';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { toast } from '$app/common/helpers/toast/toast';
+import { useAdmin } from '$app/common/hooks/permissions/useHasPermission';
 import { useCompanyChanges } from '$app/common/hooks/useCompanyChanges';
 import { $refetch } from '$app/common/hooks/useRefetch';
 import { Client } from '$app/common/interfaces/client';
@@ -25,11 +26,16 @@ import { ValidationBag } from '$app/common/interfaces/validation-bag';
 import { updateChanges } from '$app/common/stores/slices/company-users';
 import { setActiveSettings } from '$app/common/stores/slices/settings';
 import { companySettingsErrorsAtom } from '$app/pages/settings/common/atoms';
+import {
+  haveInvoiceReminderSettingsChanged,
+  triggerInvoiceRemindersUpdate,
+} from '$app/pages/settings/common/helpers/invoice-reminders';
 
 export function useUpdateClientSettings() {
   const dispatch = useDispatch();
+  const { isAdmin } = useAdmin();
   const companyChanges = useCompanyChanges();
-  const activeSettings = useAtomValue(activeSettingsAtom);
+  const [activeSettings, setActiveSettingsAtom] = useAtom(activeSettingsAtom);
 
   const setErrors = useSetAtom(companySettingsErrorsAtom);
 
@@ -82,17 +88,31 @@ export function useUpdateClientSettings() {
     toast.processing();
     setErrors(undefined);
 
-    request(
+    const payload = adjustPayload();
+    const shouldUpdateReminders =
+      isAdmin &&
+      haveInvoiceReminderSettingsChanged(
+        activeSettings?.settings,
+        payload.settings
+      );
+
+    return request(
       'PUT',
       endpoint('/api/v1/clients/:id', {
         id: activeSettings?.id,
       }),
-      adjustPayload()
+      payload
     )
       .then((response: GenericSingleResourceResponse<Client>) => {
         toast.success('updated_settings');
 
         $refetch(['clients']);
+
+        setActiveSettingsAtom(response.data.data);
+
+        if (shouldUpdateReminders) {
+          triggerInvoiceRemindersUpdate();
+        }
 
         dispatch(
           updateChanges({
