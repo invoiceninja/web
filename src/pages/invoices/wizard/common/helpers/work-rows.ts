@@ -10,6 +10,10 @@
 
 import { blankLineItem } from '$app/common/constants/blank-line-item';
 import { endpoint } from '$app/common/helpers';
+import {
+  productLineItemTags,
+  taskLineItemTags,
+} from '$app/common/helpers/line-item-tags';
 import { request } from '$app/common/helpers/request';
 import { Client } from '$app/common/interfaces/client';
 import { Company } from '$app/common/interfaces/company.interface';
@@ -19,6 +23,7 @@ import {
   InvoiceItemType,
 } from '$app/common/interfaces/invoice-item';
 import { Product } from '$app/common/interfaces/product';
+import { Tag } from '$app/common/interfaces/tag';
 import { Task } from '$app/common/interfaces/task';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
 import { defaultItemTaxes, defaultLineItemTaxes, emptyTaxFields } from './tax-slots';
@@ -30,6 +35,7 @@ export interface WorkRow {
   title: string;
   detail?: string;
   tag?: string;
+  productTags?: Tag[];
   amount: number;
   build: () => InvoiceItem;
 }
@@ -42,6 +48,7 @@ export const productFields = (
   return {
     type_id: InvoiceItemType.Product,
     product_key: product.product_key,
+    tags: productLineItemTags(product),
     notes: product.notes || product.product_key,
     cost: product.price,
     quantity: product.quantity || 1,
@@ -79,6 +86,7 @@ export const loadWorkRows = (
         id: product.id,
         title: product.product_key || product.notes,
         detail: product.product_key ? product.notes : undefined,
+        productTags: product.tags,
         amount: product.price,
         build: () => productToItem(product, company, client),
       }))
@@ -132,6 +140,7 @@ export const loadWorkRows = (
             notes: task.description || `Task ${task.number}`,
             quantity: hours,
             cost: task.rate || 0,
+            tags: taskLineItemTags(task),
           }),
         };
       });
