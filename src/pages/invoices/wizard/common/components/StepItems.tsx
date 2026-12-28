@@ -31,7 +31,12 @@ import { ClientContactModal } from './ClientContactModal';
 import { StepFooter } from './StepFooter';
 import { StepTransition } from './StepTransition';
 import { Wizard } from '../hooks/useWizard';
-import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
+import {
+  TAX_FIELDS,
+  TaxSlot,
+  defaultItemTaxes,
+  visibleTaxSlots,
+} from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { MoneyRow } from './MoneyRow';
@@ -128,7 +133,11 @@ export function StepItems({ wizard, embedded }: Props) {
   const addRow = (item?: InvoiceItem) => {
     wizard.setLineItems([
       ...items,
-      item ?? { ...blankLineItem(), quantity: 1 },
+      item ?? {
+        ...blankLineItem(),
+        ...defaultItemTaxes(company, wizard.client),
+        quantity: 1,
+      },
     ]);
   };
 
@@ -137,15 +146,15 @@ export function StepItems({ wizard, embedded }: Props) {
   };
 
   const applyProduct = (index: number, product: Product) => {
-    if (product.tax_name1 || product.tax_name2 || product.tax_name3) {
+    const fields = productFields(product, company, wizard.client);
+
+    if (fields.tax_name1 || fields.tax_name2 || fields.tax_name3) {
       ensureTaxSlot();
     }
 
     wizard.setLineItems(
       items.map((existing, position) =>
-        position === index
-          ? { ...existing, ...productFields(product, company, wizard.client) }
-          : existing
+        position === index ? { ...existing, ...fields } : existing
       )
     );
   };

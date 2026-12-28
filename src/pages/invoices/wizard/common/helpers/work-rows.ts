@@ -21,7 +21,7 @@ import {
 import { Product } from '$app/common/interfaces/product';
 import { Task } from '$app/common/interfaces/task';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
-import { defaultLineItemTaxes } from './tax-slots';
+import { defaultItemTaxes, defaultLineItemTaxes, emptyTaxFields } from './tax-slots';
 
 export type WorkSource = 'saved' | 'work';
 
@@ -126,6 +126,7 @@ export const loadWorkRows = (
           amount: (task.rate || 0) * hours,
           build: () => ({
             ...blankLineItem(),
+            ...defaultItemTaxes(company, client),
             type_id: InvoiceItemType.Task,
             task_id: task.id,
             notes: task.description || `Task ${task.number}`,
@@ -154,24 +155,28 @@ export const loadWorkRows = (
             notes: expense.public_notes || `Expense ${expense.number}`,
             quantity: 1,
             cost,
-            tax_name1: expense.tax_name1,
-            tax_rate1: taxRateOf(
-              expense,
-              expense.tax_amount1,
-              expense.tax_rate1
-            ),
-            tax_name2: expense.tax_name2,
-            tax_rate2: taxRateOf(
-              expense,
-              expense.tax_amount2,
-              expense.tax_rate2
-            ),
-            tax_name3: expense.tax_name3,
-            tax_rate3: taxRateOf(
-              expense,
-              expense.tax_amount3,
-              expense.tax_rate3
-            ),
+            ...(client?.is_tax_exempt
+              ? emptyTaxFields()
+              : {
+                  tax_name1: expense.tax_name1,
+                  tax_rate1: taxRateOf(
+                    expense,
+                    expense.tax_amount1,
+                    expense.tax_rate1
+                  ),
+                  tax_name2: expense.tax_name2,
+                  tax_rate2: taxRateOf(
+                    expense,
+                    expense.tax_amount2,
+                    expense.tax_rate2
+                  ),
+                  tax_name3: expense.tax_name3,
+                  tax_rate3: taxRateOf(
+                    expense,
+                    expense.tax_amount3,
+                    expense.tax_rate3
+                  ),
+                }),
           }),
         };
       });

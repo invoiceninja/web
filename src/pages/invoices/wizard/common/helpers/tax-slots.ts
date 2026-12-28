@@ -78,6 +78,15 @@ export const resolveDefaultTaxSlot = (
   return { name: '', rate: 0 };
 };
 
+export const emptyTaxFields = (): InvoiceTaxFields => ({
+  tax_name1: '',
+  tax_rate1: 0,
+  tax_name2: '',
+  tax_rate2: 0,
+  tax_name3: '',
+  tax_rate3: 0,
+});
+
 export const defaultInvoiceTaxes = (
   company: Company | undefined,
   client?: Client
@@ -102,24 +111,52 @@ export const defaultInvoiceTaxes = (
   }, {} as InvoiceTaxFields);
 };
 
+export const defaultItemTaxes = (
+  company: Company | undefined,
+  client?: Client
+): InvoiceTaxFields => defaultLineItemTaxes(undefined, company, client);
+
+export const resetLineItemTaxes = (
+  items: InvoiceItem[],
+  company: Company | undefined,
+  client?: Client
+): InvoiceItem[] => {
+  const taxes = client ? defaultItemTaxes(company, client) : emptyTaxFields();
+
+  return items.map((item) => ({
+    ...item,
+    ...taxes,
+  }));
+};
+
 export const defaultLineItemTaxes = (
-  product: Product,
+  product: Partial<Product> | undefined,
   company: Company | undefined,
   client?: Client
 ): InvoiceTaxFields => {
   const enabledItemRates = Number(company?.enabled_item_tax_rates ?? 0);
-  const applyDefaults =
-    Boolean(company) &&
-    !client?.is_tax_exempt &&
-    enabledItemRates > 0 &&
-    !Number(company?.enabled_tax_rates ?? 0);
+
+  if (!company || client?.is_tax_exempt || enabledItemRates <= 0) {
+    return emptyTaxFields();
+  }
+
+  const applyDefaults = !Number(company.enabled_tax_rates ?? 0);
 
   return TAX_SLOTS.reduce((acc, slot) => {
     const field = TAX_FIELDS[slot];
-    let name = product[field.name] || '';
-    let rate = product[field.rate] || 0;
 
-    if (applyDefaults && slot <= enabledItemRates && !name) {
+    if (slot > enabledItemRates) {
+      return {
+        ...acc,
+        [field.name]: '',
+        [field.rate]: 0,
+      };
+    }
+
+    let name = product?.[field.name] || '';
+    let rate = product?.[field.rate] || 0;
+
+    if (applyDefaults && !name) {
       const resolved = resolveDefaultTaxSlot(slot, company, client);
 
       if (resolved.name) {

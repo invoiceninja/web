@@ -66,6 +66,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 import {
+  loadWorkRows,
   productFields,
   productToItem,
 } from '$app/pages/invoices/wizard/common/helpers/work-rows';
@@ -162,6 +163,7 @@ async function mountWizard(seededAtom?: Invoice) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('window', { location: { origin: 'http://localhost:3000' } });
   mocks.search = '';
   mocks.pathname = '/invoices/guided';
   mocks.company = {
@@ -192,6 +194,7 @@ afterEach(() => {
     });
     renderer = undefined;
   }
+  vi.unstubAllGlobals();
 });
 
 describe('useWizard default taxes (Issue #1)', () => {
@@ -308,6 +311,22 @@ describe('useWizard default taxes (Issue #1)', () => {
       client_id: 'client-1',
       tax_name1: 'LegacyTax',
       tax_rate1: 21,
+      line_items: [
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Cloned line',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'LegacyLine',
+          tax_rate1: 14,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ],
     });
     mocks.request.mockResolvedValue({
       data: {
@@ -319,6 +338,340 @@ describe('useWizard default taxes (Issue #1)', () => {
 
     expect(getWizard().invoice?.tax_name1).toBe('LegacyTax');
     expect(getWizard().invoice?.tax_rate1).toBe(21);
+    expect(getWizard().invoice?.line_items[0].tax_name1).toBe('LegacyLine');
+    expect(getWizard().invoice?.line_items[0].tax_rate1).toBe(14);
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-2',
+          settings: { tax_name1: 'Client2Tax', tax_rate1: 8 },
+        })
+      );
+    });
+
+    expect(getWizard().invoice?.tax_name1).toBe('Client2Tax');
+    expect(getWizard().invoice?.tax_rate1).toBe(8);
+    expect(getWizard().invoice?.line_items[0].tax_name1).toBe('');
+    expect(getWizard().invoice?.line_items[0].tax_rate1).toBe(0);
+  });
+
+  test('resets line-item taxes across all slots when switching clients directly or via detachClient', async () => {
+    mocks.company.enabled_tax_rates = 0;
+    mocks.company.enabled_item_tax_rates = 3;
+    mocks.company.settings.tax_name1 = 'Company1';
+    mocks.company.settings.tax_rate1 = 5;
+    mocks.company.settings.tax_name2 = 'Company2';
+    mocks.company.settings.tax_rate2 = 2;
+    mocks.company.settings.tax_name3 = 'Company3';
+    mocks.company.settings.tax_rate3 = 1;
+
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-a',
+          settings: { tax_name1: 'ClientA1', tax_rate1: 12 },
+        })
+      );
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Item 1',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'Custom1',
+          tax_rate1: 9,
+          tax_name2: 'Custom2',
+          tax_rate2: 4,
+          tax_name3: 'Custom3',
+          tax_rate3: 3,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-b',
+          settings: { tax_name1: 'ClientB1', tax_rate1: 7 },
+          group_settings: {
+            settings: {
+              tax_name2: 'GroupB2',
+              tax_rate2: 6,
+            },
+          } as unknown as Client['group_settings'],
+        })
+      );
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: 'ClientB1',
+      tax_rate1: 7,
+      tax_name2: 'GroupB2',
+      tax_rate2: 6,
+      tax_name3: 'Company3',
+      tax_rate3: 1,
+    });
+
+    act(() => {
+      getWizard().detachClient();
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-c',
+          settings: { tax_name1: 'ClientC1', tax_rate1: 15 },
+        })
+      );
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: 'ClientC1',
+      tax_rate1: 15,
+      tax_name2: 'Company2',
+      tax_rate2: 2,
+      tax_name3: 'Company3',
+      tax_rate3: 1,
+    });
+  });
+
+  test('clears both invoice-level and multi-slot line-item taxes when switching to a tax-exempt client', async () => {
+    mocks.company.enabled_tax_rates = 2;
+    mocks.company.enabled_item_tax_rates = 0;
+    mocks.company.settings.tax_name1 = 'GST';
+    mocks.company.settings.tax_rate1 = 10;
+    mocks.company.settings.tax_name2 = 'PST';
+    mocks.company.settings.tax_rate2 = 5;
+
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'taxable-client' }));
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Item 1',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'ManualLine1',
+          tax_rate1: 8,
+          tax_name2: 'ManualLine2',
+          tax_rate2: 3,
+          tax_name3: 'ManualLine3',
+          tax_rate3: 2,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({ id: 'exempt-client', is_tax_exempt: true })
+      );
+    });
+
+    const wizard = getWizard();
+    expect(wizard.invoice).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+    expect(wizard.invoice?.line_items[0]).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+    expect(wizard.totals.taxRows).toEqual([]);
+    expect(wizard.totals.total).toBe(100);
+  });
+
+  test('resets invoice-level taxes and clears manual line-item taxes when switching clients with invoice taxes enabled', async () => {
+    mocks.company.enabled_tax_rates = 1;
+    mocks.company.enabled_item_tax_rates = 0;
+
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-1' }));
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Item 1',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'ManualLine',
+          tax_rate1: 20,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-2',
+          settings: { tax_name1: 'VAT', tax_rate1: 19 },
+        })
+      );
+    });
+
+    expect(getWizard().invoice?.tax_name1).toBe('VAT');
+    expect(getWizard().invoice?.tax_rate1).toBe(19);
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+  });
+
+  test('detachClient clears both invoice-level and line-item taxes', async () => {
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-1' }));
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Item 1',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'LineTax',
+          tax_rate1: 8,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    act(() => {
+      getWizard().detachClient();
+    });
+
+    expect(getWizard().invoice).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+  });
+
+  test('re-attaching the same client preserves manual invoice-level and line-item taxes', async () => {
+    const { getWizard } = await mountWizard();
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-1' }));
+      getWizard().patch({ tax_name1: 'EditedInv', tax_rate1: 11 });
+      getWizard().setLineItems([
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Item 1',
+          cost: 100,
+          quantity: 1,
+          tax_name1: 'EditedLine',
+          tax_rate1: 4,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ]);
+    });
+
+    act(() => {
+      getWizard().attachClient(
+        makeClient({
+          id: 'client-1',
+          contacts: [
+            { id: 'contact-2', email: 'new@acme.test', send_email: true },
+          ] as unknown as Client['contacts'],
+        })
+      );
+    });
+
+    expect(getWizard().invoice?.tax_name1).toBe('EditedInv');
+    expect(getWizard().invoice?.tax_rate1).toBe(11);
+    expect(getWizard().invoice?.line_items[0].tax_name1).toBe('EditedLine');
+    expect(getWizard().invoice?.line_items[0].tax_rate1).toBe(4);
+  });
+
+  test('non-clone handoff preserves handed-off line-item taxes while applying invoice defaults', async () => {
+    mocks.search = 'action=invoice_expense';
+    const handedOff = blankInvoice({
+      client_id: 'client-1',
+      line_items: [
+        {
+          _id: 'row-1',
+          product_key: '',
+          notes: 'Expense item',
+          cost: 50,
+          quantity: 1,
+          tax_name1: 'ExpenseTax',
+          tax_rate1: 13,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ],
+    });
+    mocks.request.mockResolvedValue({
+      data: {
+        data: makeClient({ id: 'client-1' }),
+      },
+    });
+
+    const { getWizard } = await mountWizard(handedOff);
+
+    expect(getWizard().invoice?.tax_name1).toBe('GST');
+    expect(getWizard().invoice?.tax_rate1).toBe(10);
+    expect(getWizard().invoice?.line_items[0].tax_name1).toBe('ExpenseTax');
+    expect(getWizard().invoice?.line_items[0].tax_rate1).toBe(13);
   });
 });
 
@@ -393,5 +746,167 @@ describe('wizard productFields / productToItem default line taxes (Issue #1)', (
     );
     expect(exemptClient.tax_name1).toBe('');
     expect(exemptClient.tax_rate1).toBe(0);
+  });
+
+  test('strips taxed product taxes for tax-exempt clients, invoice-tax-only companies, and slots above enabled_item_tax_rates', () => {
+    const taxedProduct = makeProduct({
+      tax_name1: 'VAT',
+      tax_rate1: 20,
+      tax_name2: 'City',
+      tax_rate2: 5,
+      tax_name3: 'State',
+      tax_rate3: 3,
+    });
+
+    const companyOneItemSlot = {
+      ...mocks.company,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 1,
+    } as Company;
+
+    const exempt = productFields(
+      taxedProduct,
+      companyOneItemSlot,
+      makeClient({ is_tax_exempt: true })
+    );
+    expect(exempt).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+
+    const invoiceTaxOnly = productFields(
+      taxedProduct,
+      {
+        ...mocks.company,
+        enabled_tax_rates: 1,
+        enabled_item_tax_rates: 0,
+      } as Company,
+      makeClient()
+    );
+    expect(invoiceTaxOnly).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+
+    const cappedSlots = productFields(
+      taxedProduct,
+      companyOneItemSlot,
+      makeClient()
+    );
+    expect(cappedSlots).toMatchObject({
+      tax_name1: 'VAT',
+      tax_rate1: 20,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+  });
+
+  test('loadWorkRows applies default line taxes to unbilled tasks and clears expense taxes for tax-exempt clients', async () => {
+    mocks.request.mockImplementation((_method: string, url: string) => {
+      if (url.includes('/api/v1/tasks')) {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 'task-1',
+                number: '0001',
+                description: 'Design work',
+                rate: 100,
+                time_log: '[[0,3600]]',
+                invoice_id: '',
+              },
+            ],
+          },
+        });
+      }
+
+      if (url.includes('/api/v1/expenses')) {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 'expense-1',
+                number: '0001',
+                public_notes: 'Flight',
+                date: '2026-12-17',
+                amount: 200,
+                foreign_amount: 0,
+                invoice_id: '',
+                should_be_invoiced: true,
+                calculate_tax_by_amount: false,
+                uses_inclusive_taxes: false,
+                tax_name1: 'VAT',
+                tax_rate1: 19,
+                tax_amount1: 38,
+                tax_name2: '',
+                tax_rate2: 0,
+                tax_amount2: 0,
+                tax_name3: '',
+                tax_rate3: 0,
+                tax_amount3: 0,
+              },
+            ],
+          },
+        });
+      }
+
+      return Promise.resolve({ data: { data: [] } });
+    });
+
+    const companyLine = {
+      ...mocks.company,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 1,
+    } as Company;
+
+    const taxableRows = await loadWorkRows(
+      'work',
+      '',
+      'client-1',
+      companyLine,
+      makeClient()
+    );
+    expect(taxableRows[0].build()).toMatchObject({
+      task_id: 'task-1',
+      tax_name1: 'GST',
+      tax_rate1: 10,
+    });
+    expect(taxableRows[1].build()).toMatchObject({
+      expense_id: 'expense-1',
+      tax_name1: 'VAT',
+      tax_rate1: 19,
+    });
+
+    const exemptRows = await loadWorkRows(
+      'work',
+      '',
+      'client-1',
+      companyLine,
+      makeClient({ is_tax_exempt: true })
+    );
+    expect(exemptRows[0].build()).toMatchObject({
+      task_id: 'task-1',
+      tax_name1: '',
+      tax_rate1: 0,
+    });
+    expect(exemptRows[1].build()).toMatchObject({
+      expense_id: 'expense-1',
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
   });
 });

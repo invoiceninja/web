@@ -29,7 +29,11 @@ import { toast } from '$app/common/helpers/toast/toast';
 import { AxiosError } from 'axios';
 import { today } from '../helpers/dates';
 import { firstErrorMessage } from '../helpers/first-error';
-import { defaultInvoiceTaxes } from '../helpers/tax-slots';
+import {
+  defaultInvoiceTaxes,
+  emptyTaxFields,
+  resetLineItemTaxes,
+} from '../helpers/tax-slots';
 import { cloneDeep } from 'lodash';
 import { invoiceAtom } from '$app/pages/invoices/common/atoms';
 import { useAtom } from 'jotai';
@@ -474,6 +478,9 @@ export function useWizard(existingId?: string): Wizard {
     (next: Client, forceDefaults = false) => {
       const changed =
         !persistedId.current && latest.current?.client_id !== next.id;
+      const shouldApplyInvoiceDefaults =
+        !persistedId.current && (changed || (forceDefaults && !isClone));
+      const shouldResetLineItems = !persistedId.current && changed;
 
       setClient(next);
       setErrors(undefined);
@@ -495,8 +502,17 @@ export function useWizard(existingId?: string): Wizard {
           };
         }),
         ...(changed ? { due_date: '' } : {}),
-        ...((changed || forceDefaults) && !isClone && !persistedId.current
+        ...(shouldApplyInvoiceDefaults
           ? defaultInvoiceTaxes(companyRef.current, next)
+          : {}),
+        ...(shouldResetLineItems && latest.current?.line_items
+          ? {
+              line_items: resetLineItemTaxes(
+                latest.current.line_items,
+                companyRef.current,
+                next
+              ),
+            }
           : {}),
       });
     },
@@ -511,7 +527,19 @@ export function useWizard(existingId?: string): Wizard {
   const detachClient = useCallback(() => {
     setClient(undefined);
     setErrors(undefined);
-    patch({ client_id: '', invitations: [] });
+    patch({
+      client_id: '',
+      invitations: [],
+      ...(!persistedId.current ? emptyTaxFields() : {}),
+      ...(!persistedId.current && latest.current?.line_items
+        ? {
+            line_items: resetLineItemTaxes(
+              latest.current.line_items,
+              companyRef.current
+            ),
+          }
+        : {}),
+    });
 
     if (location.pathname !== STEPS[0].href) {
       navigate(STEPS[0].href);
