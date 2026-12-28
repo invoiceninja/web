@@ -15,6 +15,7 @@ import { useNumericFormatter } from '$app/common/hooks/useNumericFormatter';
 import { Button, InputField } from '$app/components/forms';
 import { Table, Tbody, Td, Thead, Tr } from '$app/components/tables';
 import { isSummableColumn } from '../constants/columns';
+import { useReportDecimalSeparator } from '../hooks/useReportDecimalSeparator';
 import {
   detectSortType,
   extractDisplayValue,
@@ -41,6 +42,7 @@ export function EnhancedPreview({
   const preview = usePreview();
   const colors = useColorScheme();
   const numericFormatter = useNumericFormatter();
+  const decimalSeparator = useReportDecimalSeparator();
 
   const [sortConfigs, setSortConfigs] = useState<SortConfig[]>([]);
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
@@ -99,11 +101,11 @@ export function EnhancedPreview({
 
     // Apply sorting after filtering
     if (sortConfigs.length > 0) {
-      rows = sortRows(rows, sortConfigs);
+      rows = sortRows(rows, sortConfigs, decimalSeparator);
     }
 
     return { columns: preview.columns, rows };
-  }, [preview, activeFilters, sortConfigs]); // Dependencies ensure re-computation when any change
+  }, [preview, activeFilters, sortConfigs, decimalSeparator]); // Dependencies ensure re-computation when any change
 
   const columnTotals = useMemo(() => {
     const summable = new Set<string>();
@@ -136,12 +138,12 @@ export function EnhancedPreview({
           return;
         }
 
-        sums[cell.identifier] += parseNumericValue(value);
+        sums[cell.identifier] += parseNumericValue(value, decimalSeparator);
       });
     });
 
     return { sums, summable };
-  }, [preview, filtered]);
+  }, [preview, filtered, decimalSeparator]);
 
   // Early return AFTER all hooks have been called
   if (!preview) {

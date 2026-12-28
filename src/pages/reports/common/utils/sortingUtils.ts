@@ -82,15 +82,60 @@ function parseDateValue(value: string | number): number {
   return new Date(0).getTime();
 }
 
-export function parseNumericValue(value: string | number): number {
+/**
+ * Guesses the decimal separator of a number that contains only digits,
+ * "-", "." and ",". When both "." and "," appear, the last one is the
+ * decimal separator. A single kind of separator is read as a thousands
+ * separator when it repeats or is followed by exactly three digits.
+ */
+function inferDecimalSeparator(value: string): string | undefined {
+  const lastComma = value.lastIndexOf(',');
+  const lastDot = value.lastIndexOf('.');
+
+  if (lastComma > -1 && lastDot > -1) {
+    return lastComma > lastDot ? ',' : '.';
+  }
+
+  if (lastComma === -1 && lastDot === -1) {
+    return undefined;
+  }
+
+  const separator = lastComma > -1 ? ',' : '.';
+  const parts = value.split(separator);
+
+  if (parts.length > 2 || parts[parts.length - 1].length === 3) {
+    return undefined;
+  }
+
+  return separator;
+}
+
+/**
+ * Parses a numeric report value. The API formats amounts with the company
+ * currency's separators (e.g. "1.234,56" for EUR), so pass that currency's
+ * decimal separator; without one it is inferred from the value.
+ */
+export function parseNumericValue(
+  value: string | number,
+  decimalSeparator?: string
+): number {
   if (typeof value === 'number') return value;
 
-  const cleaned = String(value)
-    .replace(/[$\u20AC\u00A3\u00A5,]/g, '')
-    .replace(/\s/g, '')
-    .trim();
+  const cleaned = String(value).replace(/[^\d,.-]/g, '');
 
-  const num = parseFloat(cleaned);
+  const separator =
+    decimalSeparator === '.' || decimalSeparator === ','
+      ? decimalSeparator
+      : inferDecimalSeparator(cleaned);
+
+  const normalized = separator
+    ? cleaned
+        .split(separator)
+        .map((part) => part.replace(/[,.]/g, ''))
+        .join('.')
+    : cleaned.replace(/[,.]/g, '');
+
+  const num = parseFloat(normalized);
   return isNaN(num) ? 0 : num;
 }
 
@@ -159,7 +204,8 @@ export function compareValues(
   a: string | number,
   b: string | number,
   sortType: SortType = 'case-insensitive',
-  direction: SortDirection = 'asc'
+  direction: SortDirection = 'asc',
+  decimalSeparator?: string
 ): number {
   let result = 0;
 
@@ -170,7 +216,9 @@ export function compareValues(
 
     case 'numeric':
     case 'currency':
-      result = parseNumericValue(a) - parseNumericValue(b);
+      result =
+        parseNumericValue(a, decimalSeparator) -
+        parseNumericValue(b, decimalSeparator);
       break;
 
     case 'date':
@@ -202,7 +250,11 @@ export function compareValues(
   return direction === 'desc' ? -result : result;
 }
 
-export function sortRows(rows: Cell[][], sortConfigs: SortConfig[]): Cell[][] {
+export function sortRows(
+  rows: Cell[][],
+  sortConfigs: SortConfig[],
+  decimalSeparator?: string
+): Cell[][] {
   if (sortConfigs.length === 0) return rows;
 
   return [...rows].sort((rowA, rowB) => {
@@ -217,7 +269,13 @@ export function sortRows(rows: Cell[][], sortConfigs: SortConfig[]): Cell[][] {
 
       const sortType = config.sortType || detectSortType(config.column, valueA);
 
-      const result = compareValues(valueA, valueB, sortType, config.direction);
+      const result = compareValues(
+        valueA,
+        valueB,
+        sortType,
+        config.direction,
+        decimalSeparator
+      );
 
       if (result !== 0) return result;
     }
