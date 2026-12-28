@@ -16,11 +16,14 @@ import { useSearchParams } from 'react-router-dom';
 import { v4 } from 'uuid';
 import { useColorScheme } from '$app/common/colors';
 import { endpoint } from '$app/common/helpers';
+import { useClientResolver } from '$app/common/hooks/clients/useClientResolver';
 import { useCreditResolver } from '$app/common/hooks/credits/useCreditResolver';
 import { useInvoiceResolver } from '$app/common/hooks/invoices/useInvoiceResolver';
+import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { usePaymentTypes } from '$app/common/hooks/usePaymentTypes';
 import { useTitle } from '$app/common/hooks/useTitle';
+import { Client } from '$app/common/interfaces/client';
 import { Credit } from '$app/common/interfaces/credit';
 import { Invoice } from '$app/common/interfaces/invoice';
 import { Payment } from '$app/common/interfaces/payment';
@@ -44,6 +47,10 @@ import { usePaymentTypeSelectProps } from '$app/components/payment-types/usePaym
 import { paymentAtom } from '../common/atoms';
 import { useApplyInvoiceTableColumns } from '../common/hooks/useApplyInvoiceTableColumns';
 import { TableTotalFooter } from './components/TableTotalFooter';
+import {
+  calculateImpliedPaymentAmount,
+  resolveSelectedPaymentInvoices,
+} from './helpers/invoice-selection';
 import { useCreditColumns } from './hooks/useCreditColumns';
 import { useSave } from './hooks/useSave';
 
@@ -73,6 +80,7 @@ export default function Create() {
 
   const hasCapturedPreSelection = useRef<boolean>(false);
   const hasInvoiceTableSelection = useRef<boolean>(false);
+  const hasCreditTableSelection = useRef<boolean>(false);
 
   const pages = [
     { name: t('payments'), href: '/payments' },
@@ -81,8 +89,10 @@ export default function Create() {
 
   const colors = useColorScheme();
   const company = useCurrentCompany();
+  const clientResolver = useClientResolver();
   const creditResolver = useCreditResolver();
   const invoiceResolver = useInvoiceResolver();
+  const formatMoney = useFormatMoney();
 
   const paymentTypes = usePaymentTypes();
 
@@ -107,6 +117,20 @@ export default function Create() {
   const [preSelectedInvoiceIds, setPreSelectedInvoiceIds] = useState<string[]>(
     []
   );
+  const [preSelectedCreditIds, setPreSelectedCreditIds] = useState<string[]>(
+    () => {
+      if (searchParams.has('credit')) {
+        return [searchParams.get('credit') as string];
+      }
+
+      if (searchParams.get('action') === 'apply' && payment?.credits.length) {
+        return payment.credits.map((credit) => credit.credit_id);
+      }
+
+      return [];
+    }
+  );
+  const [resolvedClient, setResolvedClient] = useState<Client>();
 
   const { data: blankPayment } = useBlankPaymentQuery();
 
@@ -225,12 +249,32 @@ export default function Create() {
   }, [payment?.invoices, searchParams]);
 
   useEffect(() => {
+    let isCurrent = true;
+
+    if (!payment?.client_id) {
+      setResolvedClient(undefined);
+      return;
+    }
+
+    clientResolver.find(payment.client_id).then((client) => {
+      if (isCurrent) {
+        setResolvedClient(client);
+      }
+    });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [payment?.client_id]);
+
+  useEffect(() => {
     if (
       payment?.client_id &&
       (searchParams.get('client') === payment?.client_id ||
         !searchParams.get('client'))
     ) {
       const withInvoices = preSelectedInvoiceIds.join(',');
+      const withCredits = preSelectedCreditIds.join(',');
 
       setInitialEndpoints({
         invoices: `/api/v1/invoices?include=client&payable=${
@@ -241,13 +285,16 @@ export default function Create() {
         credits: `/api/v1/credits?include=client&client_id=${
           payment?.client_id
         }&per_page=100&applicable=true${
-          searchParams.get('credit')
-            ? `&with=${searchParams.get('credit')}`
-            : ''
+          withCredits ? `&with=${withCredits}` : ''
         }`,
       });
     }
-  }, [payment?.client_id, searchParams, preSelectedInvoiceIds]);
+  }, [
+    payment?.client_id,
+    searchParams,
+    preSelectedInvoiceIds,
+    preSelectedCreditIds,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -276,9 +323,20 @@ export default function Create() {
     const action = searchParams.get('action');
 
     return (
-      searchParams.has('invoice') || action === 'enter' || action === 'apply'
+      searchParams.has('invoice') ||
+      searchParams.has('credit') ||
+      action === 'enter' ||
+      action === 'apply'
     );
   }, [searchParams]);
+
+  const impliedPaymentAmount = useMemo(() => {
+    if (!payment || payment.amount) {
+      return null;
+    }
+
+    return calculateImpliedPaymentAmount(payment.invoices, payment.credits);
+  }, [payment]);
 
   const invoiceSelectorEndpoint = useMemo(
     () =>
@@ -320,7 +378,9 @@ export default function Create() {
                 });
 
                 hasInvoiceTableSelection.current = false;
+                hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([]);
+                setPreSelectedCreditIds([]);
 
                 setTimeout(() => {
                   handleChange('client_id', client?.id as string);
@@ -333,7 +393,10 @@ export default function Create() {
                 }, 25);
               }}
               onClearButtonClick={() => {
+                hasInvoiceTableSelection.current = false;
+                hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([]);
+                setPreSelectedCreditIds([]);
                 handleChange('client_id', '');
                 handleChange('currency_id', '');
                 handleChange('invoices', []);
@@ -375,7 +438,9 @@ export default function Create() {
                 });
 
                 hasInvoiceTableSelection.current = false;
+                hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([invoice.id]);
+                setPreSelectedCreditIds([]);
 
                 setTimeout(() => {
                   handleChange('client_id', invoice.client_id);
@@ -408,6 +473,18 @@ export default function Create() {
           >
             <NumberInputField
               value={payment?.amount || ''}
+              placeholder={
+                impliedPaymentAmount !== null
+                  ? String(
+                      formatMoney(
+                        impliedPaymentAmount,
+                        resolvedClient?.country_id,
+                        resolvedClient?.settings.currency_id ||
+                          payment?.currency_id
+                      )
+                    )
+                  : undefined
+              }
               onValueChange={(value) =>
                 handleChange(
                   'amount',
@@ -430,30 +507,24 @@ export default function Create() {
                 columns={invoiceColumns}
                 onSelectedResourcesChange={(selectedResources) => {
                   if (selectedResources.length > 0) {
-                    const newInvoices: PaymentInvoice[] = [];
-
-                    selectedResources.forEach((resource: Invoice) => {
-                      const existingInvoice = payment?.invoices.find(
-                        (pInvoice) => pInvoice.invoice_id === resource.id
-                      );
-
-                      newInvoices.push({
-                        _id: v4(),
-                        amount: existingInvoice
-                          ? existingInvoice.amount
-                          : resource.balance > 0
-                            ? resource.balance
-                            : resource.amount,
-                        invoice_id: resource.id,
-                      });
-                    });
-
                     hasInvoiceTableSelection.current = true;
 
-                    setPayment(
-                      (current) =>
-                        current && { ...current, invoices: newInvoices }
-                    );
+                    setPayment((current) => {
+                      if (!current) {
+                        return current;
+                      }
+
+                      return {
+                        ...current,
+                        invoices: resolveSelectedPaymentInvoices({
+                          selectedResources,
+                          existingInvoices: current.invoices,
+                          selectedCredits: current.credits,
+                          paymentAmount: current.amount,
+                          createId: v4,
+                        }),
+                      };
+                    });
                   } else {
                     if (hasInvoiceTableSelection.current) {
                       setPreSelectedInvoiceIds([]);
@@ -508,29 +579,40 @@ export default function Create() {
                 columns={creditColumns}
                 onSelectedResourcesChange={(selectedResources) => {
                   if (selectedResources.length > 0) {
-                    const newCredits: PaymentCredit[] = [];
+                    hasCreditTableSelection.current = true;
 
-                    selectedResources.forEach((resource: Credit) => {
-                      const existingCredit = payment?.credits.find(
-                        (pCredit) => pCredit.credit_id === resource.id
+                    setPayment((current) => {
+                      if (!current) {
+                        return current;
+                      }
+
+                      const newCredits: PaymentCredit[] = selectedResources.map(
+                        (resource: Credit) => {
+                          const existingCredit = current.credits.find(
+                            (pCredit) => pCredit.credit_id === resource.id
+                          );
+
+                          if (existingCredit) {
+                            return existingCredit;
+                          }
+
+                          return {
+                            _id: v4(),
+                            amount:
+                              resource.balance > 0
+                                ? resource.balance
+                                : resource.amount,
+                            credit_id: resource.id,
+                          };
+                        }
                       );
 
-                      newCredits.push({
-                        _id: v4(),
-                        amount: existingCredit
-                          ? existingCredit.amount
-                          : resource.balance > 0
-                            ? resource.balance
-                            : resource.amount,
-                        credit_id: resource.id,
-                      });
+                      return { ...current, credits: newCredits };
                     });
+                  } else if (hasCreditTableSelection.current) {
+                    setPreSelectedCreditIds([]);
+                    hasCreditTableSelection.current = false;
 
-                    setPayment(
-                      (current) =>
-                        current && { ...current, credits: newCredits }
-                    );
-                  } else {
                     setPayment(
                       (current) => current && { ...current, credits: [] }
                     );
@@ -539,11 +621,7 @@ export default function Create() {
                 withoutPagination
                 withoutStatusFilter
                 withoutAllBulkActions
-                preSelected={
-                  searchParams.get('credit')
-                    ? [searchParams.get('credit') as string]
-                    : []
-                }
+                preSelected={preSelectedCreditIds}
                 emptyState={
                   <div className="flex items-center justify-center py-2">
                     <span className="text-sm" style={{ color: colors.$17 }}>
