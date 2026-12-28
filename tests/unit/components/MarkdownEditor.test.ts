@@ -254,6 +254,136 @@ describe('MarkdownEditor (legacy TinyMCE)', () => {
       '<p>Typed right before switch</p>'
     );
   });
+
+  it.each([
+    {
+      label: 'existing HTML',
+      initialValue: '<p>Original</p>',
+      editedValue: '<p>OriginalX</p>',
+      expectedValue: '<p>Original</p>',
+    },
+    {
+      label: 'empty string',
+      initialValue: '',
+      editedValue: '<p>X</p>',
+      expectedValue: '',
+    },
+    {
+      label: 'undefined',
+      initialValue: undefined,
+      editedValue: '<p>X</p>',
+      expectedValue: '',
+    },
+  ])(
+    'cancels pending debounced update when reverting back to $label initial value',
+    async ({ initialValue, editedValue, expectedValue }) => {
+      const { MarkdownEditor } = await import(
+        '$app/components/forms/MarkdownEditor'
+      );
+      vi.stubGlobal('document', {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      });
+
+      const onChange = vi.fn();
+      await act(async () => {
+        renderer = create(
+          createElement(MarkdownEditor, {
+            value: initialValue,
+            handleChangeOnlyOnUserInput: true,
+            onChange,
+          })
+        );
+      });
+
+      await act(async () => {
+        mocks.tinyMceProps?.onEditorChange(editedValue);
+        await vi.advanceTimersByTimeAsync(100);
+        mocks.tinyMceProps?.onEditorChange(expectedValue);
+      });
+
+      expect(mocks.tinyMceProps?.value).toBe(expectedValue);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not flush stale edit on unmount after reverting back to the original value', async () => {
+    const { MarkdownEditor } = await import(
+      '$app/components/forms/MarkdownEditor'
+    );
+    vi.stubGlobal('document', {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const onChange = vi.fn();
+    await act(async () => {
+      renderer = create(
+        createElement(MarkdownEditor, {
+          value: '<p>Original</p>',
+          handleChangeOnlyOnUserInput: true,
+          onChange,
+        })
+      );
+    });
+
+    await act(async () => {
+      mocks.tinyMceProps?.onEditorChange('<p>OriginalX</p>');
+      mocks.tinyMceProps?.onEditorChange('<p>Original</p>');
+    });
+
+    await act(async () => {
+      renderer?.unmount();
+      renderer = undefined;
+    });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending debounced update when value prop changes externally', async () => {
+    const { MarkdownEditor } = await import(
+      '$app/components/forms/MarkdownEditor'
+    );
+    vi.stubGlobal('document', {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const onChange = vi.fn();
+    await act(async () => {
+      renderer = create(
+        createElement(MarkdownEditor, {
+          value: '<p>Original</p>',
+          handleChangeOnlyOnUserInput: true,
+          onChange,
+        })
+      );
+    });
+
+    await act(async () => {
+      mocks.tinyMceProps?.onEditorChange('<p>OriginalX</p>');
+      renderer?.update(
+        createElement(MarkdownEditor, {
+          value: '<p>Reset</p>',
+          handleChangeOnlyOnUserInput: true,
+          onChange,
+        })
+      );
+    });
+
+    expect(mocks.tinyMceProps?.value).toBe('<p>Reset</p>');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('MarkdownEditor / TipTapEditor', () => {

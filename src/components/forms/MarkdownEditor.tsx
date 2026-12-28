@@ -31,16 +31,17 @@ export function MarkdownEditor(props: Props) {
 
   const reactSettings = useReactSettings();
 
-  useEffect(() => {
-    setValue(props.value);
-  }, [props.value]);
-
   const onChangeRef = useRef(props.onChange);
   onChangeRef.current = props.onChange;
 
   const delayedQuery = useRef(
     debounce((q: string) => onChangeRef.current(q), 500)
   ).current;
+
+  useEffect(() => {
+    delayedQuery.cancel();
+    setValue(props.value);
+  }, [props.value, delayedQuery]);
 
   useEffect(
     () => () => {
@@ -171,12 +172,16 @@ export function MarkdownEditor(props: Props) {
             convert_urls: false,
           }}
           onEditorChange={(currentValue) => {
-            if (props.handleChangeOnlyOnUserInput) {
-              if (currentValue !== props.value) {
-                handleChange(currentValue);
-              }
+            const nextValue = currentValue || '';
+
+            if (
+              props.handleChangeOnlyOnUserInput &&
+              nextValue === (props.value ?? '')
+            ) {
+              delayedQuery.cancel();
+              setValue(nextValue);
             } else {
-              handleChange(currentValue);
+              handleChange(nextValue);
             }
           }}
           disabled={props.disabled}
