@@ -20,6 +20,7 @@ import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useAccentColor } from '$app/common/hooks/useAccentColor';
 import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
 import {
   InvoiceItem,
   InvoiceItemType,
@@ -80,6 +81,7 @@ export function StepItems({ wizard, embedded }: Props) {
   const formatMoney = useFormatMoney();
   const [t] = useTranslation();
   const company = useCurrentCompany();
+  const resolveCurrency = useResolveCurrency();
   const dispatch = useDispatch();
 
   const items = wizard.invoice?.line_items ?? [];
@@ -243,6 +245,10 @@ export function StepItems({ wizard, embedded }: Props) {
   const recipientEmail = contactEmail(emailableContact(wizard.client));
   const totals = wizard.totals;
   const inclusive = Boolean(wizard.invoice?.uses_inclusive_taxes);
+  const invoiceCurrencyId = wizard.client?.settings.currency_id;
+  const currencyPrecision =
+    resolveCurrency(invoiceCurrencyId || company?.settings.currency_id)
+      ?.precision ?? 2;
 
   return (
     <StepTransition>
@@ -565,6 +571,9 @@ export function StepItems({ wizard, embedded }: Props) {
         source={picker ?? 'saved'}
         clientId={clientId}
         exclude={usedWork}
+        usesInclusiveTaxes={inclusive}
+        currencyId={invoiceCurrencyId}
+        precision={currencyPrecision}
         onClose={() => setPicker(null)}
         onPick={(item) => {
           const blankIndex = items.findIndex(isBlankItem);
