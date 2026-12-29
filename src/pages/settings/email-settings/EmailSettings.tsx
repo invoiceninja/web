@@ -34,6 +34,7 @@ import { PropertyCheckbox } from '$app/components/PropertyCheckbox';
 import { SettingsLabel } from '$app/components/SettingsLabel';
 import { UserSelector } from '$app/components/users/UserSelector';
 import { companySettingsErrorsAtom } from '../common/atoms';
+import { SyncConfirmModal } from '../common/components/SyncConfirmModal';
 import { useDiscardChanges } from '../common/hooks/useDiscardChanges';
 import {
   isCompanySettingsFormBusy,
@@ -41,7 +42,6 @@ import {
 } from '../common/hooks/useHandleCompanySave';
 import { useHandleCurrentCompanyChangeProperty } from '../common/hooks/useHandleCurrentCompanyChange';
 import { CheckMailer } from './common/components/CheckMailer';
-import { SendTimeModal } from './common/components/SendTimeModal';
 import { SMTPMailDriver } from './common/components/SMTPMailDriver';
 import { useCheckMailer } from './common/hooks/useCheckMailer';
 import { useEmailProviders } from './common/hooks/useEmailProviders';
@@ -749,9 +749,12 @@ export function EmailSettings() {
         </Card>
       </Settings>
 
-      <SendTimeModal
+      <SyncConfirmModal
         visible={isSendTimeModalOpen}
         setVisible={setIsSendTimeModalOpen}
+        title={t('send_time')}
+        label={t('sync_send_time')}
+        helpText={t('sync_send_time_help')}
         onConfirm={(syncEnabled) => {
           onSave({
             syncSendTime: syncEnabled,
