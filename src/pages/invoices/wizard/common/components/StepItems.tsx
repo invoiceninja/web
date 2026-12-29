@@ -20,6 +20,7 @@ import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useAccentColor } from '$app/common/hooks/useAccentColor';
 import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
 import {
   InvoiceItem,
   InvoiceItemType,
@@ -32,15 +33,11 @@ import { Button, InputLabel } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import { HiddenResourceTaxesAlert } from '$app/components/HiddenResourceTaxesAlert';
 import { LineItemTagsSelector } from '$app/components/tags/LineItemTagsSelector';
+import { applyProductToLineItem } from '$app/pages/invoices/common/helpers/apply-product-to-line-item';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
-import {
-  loadWorkRows,
-  productFields,
-  WorkRow,
-  WorkSource,
-} from '../helpers/work-rows';
+import { loadWorkRows, WorkRow, WorkSource } from '../helpers/work-rows';
 import { Wizard } from '../hooks/useWizard';
 import { ClientContactModal } from './ClientContactModal';
 import { ItemDescriptionField } from './ItemDescriptionField';
@@ -80,6 +77,7 @@ export function StepItems({ wizard, embedded }: Props) {
   const formatMoney = useFormatMoney();
   const [t] = useTranslation();
   const company = useCurrentCompany();
+  const resolveCurrency = useResolveCurrency();
   const dispatch = useDispatch();
 
   const items = wizard.invoice?.line_items ?? [];
@@ -158,16 +156,19 @@ export function StepItems({ wizard, embedded }: Props) {
     }
 
     const item = items[index];
-    update(index, {
-      ...productFields(product),
-      // Selecting a service must keep the task's identity, tags and billing.
-      ...(item.type_id === InvoiceItemType.Task && {
-        type_id: item.type_id,
-        tags: item.tags,
-        cost: item.cost,
-        quantity: item.quantity,
-      }),
+    const isTask = item.type_id === InvoiceItemType.Task;
+    const updated = applyProductToLineItem({
+      lineItem: isTask ? item : { ...item, type_id: InvoiceItemType.Product },
+      product,
+      company,
+      clientCurrencyId: wizard.client?.settings.currency_id,
+      resolveCurrency,
+      relationType: 'client_id',
+      type: isTask ? 'task' : 'product',
+      fallbackNotesToProductKey: true,
     });
+
+    update(index, updated);
   };
 
   const applyTax = (tax: AppliedTax) => {
@@ -321,6 +322,7 @@ export function StepItems({ wizard, embedded }: Props) {
               <ItemDescriptionField
                 id={`iw-desc-${key}`}
                 value={item.notes}
+                placeholder={item.product_key || undefined}
                 onChange={(value) => update(index, { notes: value })}
                 onPick={(product) => applyProduct(index, product)}
                 errorMessage={
@@ -564,6 +566,7 @@ export function StepItems({ wizard, embedded }: Props) {
         open={picker !== null}
         source={picker ?? 'saved'}
         clientId={clientId}
+        clientCurrencyId={wizard.client?.settings.currency_id}
         exclude={usedWork}
         onClose={() => setPicker(null)}
         onPick={(item) => {

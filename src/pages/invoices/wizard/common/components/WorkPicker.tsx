@@ -8,21 +8,24 @@
  * @license https://www.elastic.co/licensing/elastic-license
  */
 
-import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
-import { useColorScheme } from '$app/common/colors';
-import { InvoiceItem } from '$app/common/interfaces/invoice-item';
-import { Modal } from '$app/components/Modal';
-import { Spinner } from '$app/components/Spinner';
-import { InputField } from '$app/components/forms';
-import { TagPills } from '$app/components/tags/TagPills';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { WorkRow, WorkSource, loadWorkRows } from '../helpers/work-rows';
+import { useColorScheme } from '$app/common/colors';
+import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
+import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
+import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
+import { InvoiceItem } from '$app/common/interfaces/invoice-item';
+import { InputField } from '$app/components/forms';
+import { Modal } from '$app/components/Modal';
+import { Spinner } from '$app/components/Spinner';
+import { TagPills } from '$app/components/tags/TagPills';
+import { loadWorkRows, WorkRow, WorkSource } from '../helpers/work-rows';
 
 interface Props {
   open: boolean;
   source: WorkSource;
   clientId: string;
+  clientCurrencyId?: string;
   exclude?: string[];
   onClose: () => void;
   onPick: (item: InvoiceItem) => void;
@@ -32,6 +35,7 @@ export function WorkPicker({
   open,
   source,
   clientId,
+  clientCurrencyId,
   exclude = [],
   onClose,
   onPick,
@@ -39,6 +43,8 @@ export function WorkPicker({
   const colors = useColorScheme();
   const [t] = useTranslation();
   const formatMoney = useFormatMoney();
+  const company = useCurrentCompany();
+  const resolveCurrency = useResolveCurrency();
 
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<WorkRow[]>([]);
@@ -105,7 +111,13 @@ export function WorkPicker({
               key={row.id}
               type="button"
               onClick={() => {
-                onPick(row.build());
+                onPick(
+                  row.build({
+                    company,
+                    clientCurrencyId,
+                    resolveCurrency,
+                  })
+                );
                 onClose();
               }}
               className="w-full text-left px-3.5 py-3 flex items-start justify-between gap-4 border"

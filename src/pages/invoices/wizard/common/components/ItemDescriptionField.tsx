@@ -8,6 +8,8 @@
  * @license https://www.elastic.co/licensing/elastic-license
  */
 
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useColorScheme } from '$app/common/colors';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
@@ -16,12 +18,11 @@ import { Product } from '$app/common/interfaces/product';
 import { InputField, InputLabel } from '$app/components/forms';
 import { Spinner } from '$app/components/Spinner';
 import { TagPills } from '$app/components/tags/TagPills';
-import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 
 interface Props {
   id: string;
   value: string;
+  placeholder?: string;
   errorMessage?: string | string[];
   onChange: (value: string) => void;
   onPick: (product: Product) => void;
@@ -30,6 +31,7 @@ interface Props {
 export function ItemDescriptionField({
   id,
   value,
+  placeholder,
   errorMessage,
   onChange,
   onPick,
@@ -174,7 +176,7 @@ export function ItemDescriptionField({
             id={id}
             innerRef={input}
             width="100%"
-            placeholder={t('item_description')}
+            placeholder={placeholder || t('item_description')}
             value={value}
             changeOverride
             debounceTimeout={0}
