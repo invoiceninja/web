@@ -32,6 +32,7 @@ import { firstErrorMessage } from '../helpers/first-error';
 import {
   defaultInvoiceTaxes,
   emptyTaxFields,
+  fillLineItemTaxes,
   resetLineItemTaxes,
 } from '../helpers/tax-slots';
 import { cloneDeep } from 'lodash';
@@ -476,11 +477,11 @@ export function useWizard(existingId?: string): Wizard {
 
   const applyClient = useCallback(
     (next: Client, forceDefaults = false) => {
-      const changed =
-        !persistedId.current && latest.current?.client_id !== next.id;
+      const previousClientId = latest.current?.client_id;
+      const changed = !persistedId.current && previousClientId !== next.id;
+      const switchedClient = changed && Boolean(previousClientId);
       const shouldApplyInvoiceDefaults =
         !persistedId.current && (changed || (forceDefaults && !isClone));
-      const shouldResetLineItems = !persistedId.current && changed;
 
       setClient(next);
       setErrors(undefined);
@@ -505,13 +506,19 @@ export function useWizard(existingId?: string): Wizard {
         ...(shouldApplyInvoiceDefaults
           ? defaultInvoiceTaxes(companyRef.current, next)
           : {}),
-        ...(shouldResetLineItems && latest.current?.line_items
+        ...(changed && latest.current?.line_items
           ? {
-              line_items: resetLineItemTaxes(
-                latest.current.line_items,
-                companyRef.current,
-                next
-              ),
+              line_items: switchedClient
+                ? resetLineItemTaxes(
+                    latest.current.line_items,
+                    companyRef.current,
+                    next
+                  )
+                : fillLineItemTaxes(
+                    latest.current.line_items,
+                    companyRef.current,
+                    next
+                  ),
             }
           : {}),
       });

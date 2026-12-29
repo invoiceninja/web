@@ -12,7 +12,6 @@ import { Client } from '$app/common/interfaces/client';
 import { Company } from '$app/common/interfaces/company.interface';
 import { Invoice } from '$app/common/interfaces/invoice';
 import { InvoiceItem } from '$app/common/interfaces/invoice-item';
-import { Product } from '$app/common/interfaces/product';
 
 export const TAX_SLOTS = [1, 2, 3] as const;
 
@@ -129,8 +128,19 @@ export const resetLineItemTaxes = (
   }));
 };
 
+export const fillLineItemTaxes = (
+  items: InvoiceItem[],
+  company: Company | undefined,
+  client?: Client
+): InvoiceItem[] => {
+  return items.map((item) => ({
+    ...item,
+    ...defaultLineItemTaxes(item, company, client),
+  }));
+};
+
 export const defaultLineItemTaxes = (
-  product: Partial<Product> | undefined,
+  existing: Partial<InvoiceTaxFields> | undefined,
   company: Company | undefined,
   client?: Client
 ): InvoiceTaxFields => {
@@ -153,10 +163,10 @@ export const defaultLineItemTaxes = (
       };
     }
 
-    let name = product?.[field.name] || '';
-    let rate = product?.[field.rate] || 0;
+    let name = existing?.[field.name] || '';
+    let rate = existing?.[field.rate] || 0;
 
-    if (applyDefaults && !name) {
+    if (applyDefaults && !name && !Number(rate)) {
       const resolved = resolveDefaultTaxSlot(slot, company, client);
 
       if (resolved.name) {

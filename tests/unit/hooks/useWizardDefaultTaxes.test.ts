@@ -673,6 +673,181 @@ describe('useWizard default taxes (Issue #1)', () => {
     expect(getWizard().invoice?.line_items[0].tax_name1).toBe('ExpenseTax');
     expect(getWizard().invoice?.line_items[0].tax_rate1).toBe(13);
   });
+
+  test('preserves explicit product taxes on first client selection from Products and resets when switching clients', async () => {
+    mocks.company = {
+      ...mocks.company,
+      fill_products: true,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 1,
+      settings: {
+        ...mocks.company.settings,
+        inclusive_taxes: false,
+        tax_name1: 'GST',
+        tax_rate1: 10,
+      },
+    } as unknown as Company;
+    mocks.search = 'action=invoice_product';
+
+    const handedOff = blankInvoice({
+      client_id: '',
+      uses_inclusive_taxes: false,
+      line_items: [
+        {
+          _id: 'row-1',
+          product_key: 'prod-5',
+          notes: 'Taxed product',
+          cost: 100,
+          quantity: 1,
+          discount: 0,
+          tax_name1: 'ProductTax',
+          tax_rate1: 5,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ],
+    });
+
+    const { getWizard } = await mountWizard(handedOff);
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-1' }));
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: 'ProductTax',
+      tax_rate1: 5,
+    });
+    expect(getWizard().totals.subtotal).toBe(100);
+    expect(getWizard().totals.total).toBe(105);
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-2' }));
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: 'GST',
+      tax_rate1: 10,
+    });
+    expect(getWizard().totals.total).toBe(110);
+  });
+
+  test('fills missing line-item tax slots on first client selection and clears product taxes for a tax-exempt first client', async () => {
+    mocks.company = {
+      ...mocks.company,
+      fill_products: true,
+      enabled_tax_rates: 0,
+      enabled_item_tax_rates: 2,
+      settings: {
+        ...mocks.company.settings,
+        inclusive_taxes: false,
+        tax_name1: 'GST',
+        tax_rate1: 10,
+        tax_name2: 'PST',
+        tax_rate2: 2,
+      },
+    } as unknown as Company;
+    mocks.search = 'action=invoice_product';
+
+    const handedOff = blankInvoice({
+      client_id: '',
+      uses_inclusive_taxes: false,
+      line_items: [
+        {
+          _id: 'row-1',
+          product_key: 'prod-partial',
+          notes: 'Partial tax product',
+          cost: 100,
+          quantity: 1,
+          discount: 0,
+          tax_name1: 'ProductTax',
+          tax_rate1: 5,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+        {
+          _id: 'row-2',
+          product_key: 'prod-none',
+          notes: 'Untaxed product',
+          cost: 50,
+          quantity: 1,
+          discount: 0,
+          tax_name1: '',
+          tax_rate1: 0,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ],
+    });
+
+    const { getWizard } = await mountWizard(handedOff);
+
+    act(() => {
+      getWizard().attachClient(makeClient({ id: 'client-1' }));
+    });
+
+    expect(getWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: 'ProductTax',
+      tax_rate1: 5,
+      tax_name2: 'PST',
+      tax_rate2: 2,
+    });
+    expect(getWizard().invoice?.line_items[1]).toMatchObject({
+      tax_name1: 'GST',
+      tax_rate1: 10,
+      tax_name2: 'PST',
+      tax_rate2: 2,
+    });
+
+    const exemptHandoff = blankInvoice({
+      client_id: '',
+      uses_inclusive_taxes: false,
+      line_items: [
+        {
+          _id: 'row-1',
+          product_key: 'prod-5',
+          notes: 'Taxed product',
+          cost: 100,
+          quantity: 1,
+          discount: 0,
+          tax_name1: 'ProductTax',
+          tax_rate1: 5,
+          tax_name2: '',
+          tax_rate2: 0,
+          tax_name3: '',
+          tax_rate3: 0,
+          tax_id: '1',
+        } as unknown as Invoice['line_items'][number],
+      ],
+    });
+
+    const { getWizard: getExemptWizard } = await mountWizard(exemptHandoff);
+
+    act(() => {
+      getExemptWizard().attachClient(
+        makeClient({ id: 'exempt-client', is_tax_exempt: true })
+      );
+    });
+
+    expect(getExemptWizard().invoice?.line_items[0]).toMatchObject({
+      tax_name1: '',
+      tax_rate1: 0,
+      tax_name2: '',
+      tax_rate2: 0,
+      tax_name3: '',
+      tax_rate3: 0,
+    });
+    expect(getExemptWizard().totals.total).toBe(100);
+  });
 });
 
 describe('wizard productFields / productToItem default line taxes (Issue #1)', () => {
