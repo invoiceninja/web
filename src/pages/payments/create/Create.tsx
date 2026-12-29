@@ -319,16 +319,18 @@ export default function Create() {
 
   const onSubmit = useSave({ setErrors, setIsFormBusy, isFormBusy });
 
+  const isApplyCreditFlow = useMemo(
+    () => searchParams.has('credit') || searchParams.get('action') === 'apply',
+    [searchParams]
+  );
+
   const isPrefilledFlow = useMemo(() => {
     const action = searchParams.get('action');
 
     return (
-      searchParams.has('invoice') ||
-      searchParams.has('credit') ||
-      action === 'enter' ||
-      action === 'apply'
+      searchParams.has('invoice') || action === 'enter' || isApplyCreditFlow
     );
-  }, [searchParams]);
+  }, [searchParams, isApplyCreditFlow]);
 
   const impliedPaymentAmount = useMemo(() => {
     if (!payment || payment.amount) {
@@ -521,6 +523,7 @@ export default function Create() {
                           existingInvoices: current.invoices,
                           selectedCredits: current.credits,
                           paymentAmount: current.amount,
+                          capToCredits: isApplyCreditFlow,
                           createId: v4,
                         }),
                       };

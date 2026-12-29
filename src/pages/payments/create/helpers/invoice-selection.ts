@@ -33,6 +33,7 @@ interface ResolveSelectedPaymentInvoicesParams {
   existingInvoices: SelectedPaymentInvoice[];
   selectedCredits: SelectedPaymentCredit[];
   paymentAmount: number;
+  capToCredits: boolean;
   createId: () => string;
 }
 
@@ -41,6 +42,7 @@ export function resolveSelectedPaymentInvoices({
   existingInvoices,
   selectedCredits,
   paymentAmount,
+  capToCredits,
   createId,
 }: ResolveSelectedPaymentInvoicesParams): SelectedPaymentInvoice[] {
   const creditsTotal = roundToPrecision(
@@ -51,7 +53,10 @@ export function resolveSelectedPaymentInvoices({
     6
   );
   const shouldCapToCredits =
-    selectedCredits.length > 0 && creditsTotal > 0 && !paymentAmount;
+    capToCredits &&
+    selectedCredits.length > 0 &&
+    creditsTotal > 0 &&
+    !paymentAmount;
 
   const existingById = new Map(
     existingInvoices.map((invoice) => [invoice.invoice_id, invoice])

@@ -27,6 +27,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 30 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -39,6 +40,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -54,6 +56,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: firstTick,
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -73,6 +76,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -94,6 +98,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       ],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -112,6 +117,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [{ _id: 'manual-1', invoice_id: 'inv-1', amount: 25 }],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -132,6 +138,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       ],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 30 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
@@ -147,10 +154,45 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 30 }],
       paymentAmount: 70,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
     expect(result).toEqual([{ _id: 'id-1', invoice_id: 'inv-1', amount: 100 }]);
+  });
+
+  it('does not cap a ticked invoice to the credit total when capToCredits is false', () => {
+    const result = resolveSelectedPaymentInvoices({
+      selectedResources: [{ id: 'inv-1', amount: 100, balance: 100 }],
+      existingInvoices: [],
+      selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 30 }],
+      paymentAmount: 0,
+      capToCredits: false,
+      createId: makeIdGenerator(),
+    });
+
+    expect(result).toEqual([{ _id: 'id-1', invoice_id: 'inv-1', amount: 100 }]);
+  });
+
+  it('does not cap a newly ticked second invoice to 0 when capToCredits is false', () => {
+    const result = resolveSelectedPaymentInvoices({
+      selectedResources: [
+        { id: 'inv-1', amount: 100, balance: 100 },
+        { id: 'inv-2', amount: 50, balance: 50 },
+      ],
+      existingInvoices: [
+        { _id: 'existing-1', invoice_id: 'inv-1', amount: 100 },
+      ],
+      selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 30 }],
+      paymentAmount: 0,
+      capToCredits: false,
+      createId: makeIdGenerator(),
+    });
+
+    expect(result).toEqual([
+      { _id: 'existing-1', invoice_id: 'inv-1', amount: 100 },
+      { _id: 'id-1', invoice_id: 'inv-2', amount: 50 },
+    ]);
   });
 
   it('uses full balance or amount fallback for draft invoices when no credits are selected', () => {
@@ -162,6 +204,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       existingInvoices: [],
       selectedCredits: [],
       paymentAmount: 0,
+      capToCredits: false,
       createId: makeIdGenerator(),
     });
 
@@ -182,6 +225,7 @@ describe('resolveSelectedPaymentInvoices', () => {
       ],
       selectedCredits: [{ _id: 'c-1', credit_id: 'cred-1', amount: 100.1 }],
       paymentAmount: 0,
+      capToCredits: true,
       createId: makeIdGenerator(),
     });
 
