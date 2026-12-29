@@ -21,7 +21,6 @@ import { defaultSettings } from '$app/common/constants/blank-company-settings';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { toast } from '$app/common/helpers/toast/toast';
-import { useAdmin } from '$app/common/hooks/permissions/useHasPermission';
 import { useCompanyChanges } from '$app/common/hooks/useCompanyChanges';
 import { useCurrentSettingsLevel } from '$app/common/hooks/useCurrentSettingsLevel';
 import { $refetch } from '$app/common/hooks/useRefetch';
@@ -31,10 +30,6 @@ import { GroupSettings } from '$app/common/interfaces/group-settings';
 import { ValidationBag } from '$app/common/interfaces/validation-bag';
 import { updateChanges } from '$app/common/stores/slices/company-users';
 import { setActiveSettings } from '$app/common/stores/slices/settings';
-import {
-  haveInvoiceReminderSettingsChanged,
-  triggerInvoiceRemindersUpdate,
-} from '$app/pages/settings/common/helpers/invoice-reminders';
 
 interface Params {
   groupSettings?: GroupSettings;
@@ -50,7 +45,6 @@ export function useHandleUpdate(params: Params) {
   const queryClient = useQueryClient();
   const companyChanges = useCompanyChanges();
   const { isGroupSettingsActive } = useCurrentSettingsLevel();
-  const { isAdmin } = useAdmin();
 
   const [activeGroupSettings, setActiveGroupSettings] =
     useAtom(activeSettingsAtom);
@@ -118,21 +112,12 @@ export function useHandleUpdate(params: Params) {
       setErrors?.(undefined);
       setIsFormBusy?.(true);
 
-      const payload = groupSettings || adjustPayload();
-      const shouldUpdateReminders =
-        isGroupSettingsActive &&
-        isAdmin &&
-        haveInvoiceReminderSettingsChanged(
-          activeGroupSettings?.settings,
-          payload.settings
-        );
-
       return request(
         'PUT',
         endpoint('/api/v1/group_settings/:id', {
           id: id || activeGroupSettings?.id,
         }),
-        payload
+        groupSettings || adjustPayload()
       )
         .then((response: GenericSingleResourceResponse<GroupSettings>) => {
           toast.success('updated_group');
@@ -158,10 +143,6 @@ export function useHandleUpdate(params: Params) {
                 },
               })
             );
-          }
-
-          if (shouldUpdateReminders) {
-            triggerInvoiceRemindersUpdate();
           }
 
           invalidateQueryValue &&

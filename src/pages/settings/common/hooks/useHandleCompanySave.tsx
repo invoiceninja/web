@@ -15,10 +15,7 @@ import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { toast } from '$app/common/helpers/toast/toast';
 import { useAdmin } from '$app/common/hooks/permissions/useHasPermission';
-import {
-  useCurrentCompany,
-  useShouldUpdateCompany,
-} from '$app/common/hooks/useCurrentCompany';
+import { useShouldUpdateCompany } from '$app/common/hooks/useCurrentCompany';
 import { useCurrentSettingsLevel } from '$app/common/hooks/useCurrentSettingsLevel';
 import { useInjectCompanyChanges } from '$app/common/hooks/useInjectCompanyChanges';
 import { $refetch } from '$app/common/hooks/useRefetch';
@@ -31,14 +28,12 @@ import { useUpdateClientSettings } from '$app/pages/clients/common/hooks/useUpda
 import { hasLanguageChanged as hasLanguageChangedAtom } from '$app/pages/settings/localization/common/atoms';
 import { useHandleUpdate } from '../../group-settings/common/hooks/useHandleUpdate';
 import { companySettingsErrorsAtom } from '../atoms';
-import {
-  haveInvoiceReminderSettingsChanged,
-  triggerInvoiceRemindersUpdate,
-} from '../helpers/invoice-reminders';
+import { triggerInvoiceRemindersUpdate } from '../helpers/invoice-reminders';
 
 interface SaveOptions {
   excludeToasters?: boolean;
   syncSendTime?: boolean;
+  updateReminders?: boolean;
 }
 
 export const isCompanySettingsFormBusy = atom<boolean>(false);
@@ -51,7 +46,6 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
   const dispatch = useDispatch();
 
   const companyChanges = useInjectCompanyChanges();
-  const currentCompany = useCurrentCompany();
   const { isAdmin } = useAdmin();
 
   const shouldUpdate = useShouldUpdateCompany();
@@ -76,18 +70,30 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
       return;
     }
 
-    const { excludeToasters = false, syncSendTime } = options || {};
+    const {
+      excludeToasters = false,
+      syncSendTime,
+      updateReminders = false,
+    } = options || {};
 
     if (!shouldUpdate() && isCompanySettingsActive) {
       return;
     }
 
     if (isGroupSettingsActive) {
-      return handleUpdateGroupSettings();
+      setIsFormBusy(true);
+
+      return Promise.resolve(handleUpdateGroupSettings()).finally(() => {
+        setIsFormBusy(false);
+      });
     }
 
     if (isClientSettingsActive) {
-      return updateClientSettings();
+      setIsFormBusy(true);
+
+      return Promise.resolve(updateClientSettings()).finally(() => {
+        setIsFormBusy(false);
+      });
     }
 
     const adjustedExcludeToaster =
@@ -104,12 +110,7 @@ export function useHandleCompanySave({ onFinally }: Params = {}) {
       endpointUrl += '?sync_send_time=' + syncSendTime;
     }
 
-    const shouldUpdateReminders =
-      isAdmin &&
-      haveInvoiceReminderSettingsChanged(
-        currentCompany?.settings,
-        companyChanges?.settings
-      );
+    const shouldUpdateReminders = updateReminders === true && isAdmin;
 
     return request(
       'PUT',
