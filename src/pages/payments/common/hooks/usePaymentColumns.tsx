@@ -23,7 +23,8 @@ import { useTranslation } from 'react-i18next';
 import { PaymentStatus } from '../components/PaymentStatus';
 import { useEntityCustomFields } from '$app/common/hooks/useEntityCustomFields';
 import { useResolveUserName } from '$app/common/hooks/useEntityUserFilters';
-import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { ReactTableColumns } from '$app/common/hooks/useReactSettings';
+import { useTableColumns } from '$app/common/hooks/useTableColumns';
 import { useDisableNavigation } from '$app/common/hooks/useDisableNavigation';
 import { DynamicLink } from '$app/components/DynamicLink';
 import { useFormatCustomFieldValue } from '$app/common/hooks/useFormatCustomFieldValue';
@@ -89,7 +90,7 @@ export function useAllPaymentColumns() {
   return paymentColumns.map((column) => normalizeColumnName(column));
 }
 
-export function usePaymentColumns() {
+export function usePaymentColumns(table: ReactTableColumns = 'payment') {
   const colors = useColorScheme();
   const invoicePaths = useInvoiceEditorPaths();
   const { t } = useTranslation();
@@ -102,7 +103,7 @@ export function usePaymentColumns() {
 
   const formatMoney = useFormatMoney();
   const formatNumber = useFormatNumber();
-  const reactSettings = useReactSettings();
+  const selectedColumns = useTableColumns(table, defaultColumns);
   const resolveCurrency = useResolveCurrency();
   const resolveUserName = useResolveUserName();
   const paymentTypeLabel = usePaymentTypeLabel();
@@ -385,9 +386,6 @@ export function usePaymentColumns() {
       format: (value, payment) => <TagPills tags={payment.tags} />,
     },
   ];
-
-  const selectedColumns: string[] =
-    reactSettings?.react_table_columns?.payment || defaultColumns;
 
   return useSelectedColumns(columns, selectedColumns);
 }

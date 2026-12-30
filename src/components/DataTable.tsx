@@ -11,7 +11,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
 import { atom, useAtom, useSetAtom } from 'jotai';
-import { cloneDeep, get, isEqual } from 'lodash';
+import { cloneDeep, get, isEqual, omit, pick } from 'lodash';
 import React, {
   CSSProperties,
   Dispatch,
@@ -51,11 +51,16 @@ import { toast } from '$app/common/helpers/toast/toast';
 import { useDataTableOptions } from '$app/common/hooks/useDataTableOptions';
 import { useDataTablePreferences } from '$app/common/hooks/useDataTablePreferences';
 import { useDataTableUtilities } from '$app/common/hooks/useDataTableUtilities';
-import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { useDefaultSavedView } from '$app/common/hooks/useDefaultSavedView';
+import {
+  ReactTableColumns,
+  useReactSettings,
+} from '$app/common/hooks/useReactSettings';
 import { refetchByUrl } from '$app/common/hooks/useRefetch';
 import CommonProps from '$app/common/interfaces/common-props.interface';
 import { GenericSingleResourceResponse } from '$app/common/interfaces/generic-api-response';
 import { GenericManyResponse } from '$app/common/interfaces/generic-many-response';
+import { SavedViewSnapshot } from '$app/common/interfaces/saved-view';
 import { Divider } from './cards/Divider';
 import { Actions, SelectOption } from './datatables/Actions';
 import { DataTableRow } from './datatables/DataTableRow';
@@ -64,6 +69,7 @@ import {
   DataTableRowActionsContextValue,
 } from './datatables/DataTableRowActions';
 import { DateRangePicker } from './datatables/DateRangePicker';
+import { SavedViews } from './datatables/saved-views/SavedViews';
 import { Dropdown } from './dropdown/Dropdown';
 import { DropdownElement } from './dropdown/DropdownElement';
 import { FilterColumn } from './FilterColumn';
@@ -238,6 +244,7 @@ interface Props<T> extends CommonProps {
   disabledCreateButton?: boolean;
   filterParameterKey?: 'filter' | 'search';
   enableSavingLatestDataForNavigation?: boolean;
+  savedViewsTable?: ReactTableColumns;
 }
 
 export type ResourceAction<T> = (resource: T) => ReactElement;
@@ -306,6 +313,7 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     disabledCreateButton = false,
     filterParameterKey = 'filter',
     enableSavingLatestDataForNavigation = false,
+    savedViewsTable,
   } = props;
 
   const companyUpdateTimeOut = useRef<NodeJS.Timeout | undefined>(undefined);
@@ -328,8 +336,8 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     apiEndpoint.searchParams.get('status')?.split(',') || ['active']
   );
   const [dateRangeEntries, setDateRangeEntries] = useAtom(dateRangeAtom);
-  const [dateRangeQueryParameter, setDateRangeQueryParameter] =
-    useState<string>('');
+  const dateRangeQueryParameter =
+    buildDateRangeQueryParameter(dateRangeEntries);
   const [selected, setSelected] = useState<string[]>([]);
 
   const [isInitialConfiguration, setIsInitialConfiguration] =
@@ -339,6 +347,7 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
   const [filterColumnsValues, setFilterColumnsValues] = useAtom(
     filterColumnsValuesAtom
   );
+  const [appliedViewsCount, setAppliedViewsCount] = useState<number>(0);
   const { withoutAllBulkActions } = props;
 
   const setStatusIfChanged = useCallback<Dispatch<SetStateAction<string[]>>>(
@@ -362,6 +371,49 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     });
   }, []);
 
+  const filterColumnIds = (filterColumns ?? []).map(
+    (filterColumn) => filterColumn.column_id
+  );
+
+  const currentSnapshot: SavedViewSnapshot = {
+    filter,
+    customFilter: customFilter ?? [],
+    status,
+    sort,
+    sortedBy,
+    dateRanges: dateRangeEntries.filter(
+      (entry) => entry.startDate.length > 0 && entry.endDate.length > 0
+    ),
+    filterColumnsValues: pick(filterColumnsValues, filterColumnIds),
+    columns: props.columns
+      .filter(({ id }) => !excludeColumns.includes(id))
+      .map(({ column }) => normalizeColumnName(column as string)),
+  };
+
+  const handleApplySnapshot = (snapshot: SavedViewSnapshot, page = 1) => {
+    setFilter(snapshot.filter || '');
+    setCustomFilterIfChanged(snapshot.customFilter);
+    setStatusIfChanged(snapshot.status);
+    setSort(snapshot.sort);
+    setSortedBy(snapshot.sortedBy || undefined);
+    setCurrentPage(page);
+    setSelected([]);
+    setDateRangeEntries(snapshot.dateRanges);
+    setFilterColumnsValues((current) => ({
+      ...omit(current, filterColumnIds),
+      ...snapshot.filterColumnsValues,
+    }));
+    setAppliedViewsCount((current) => current + 1);
+  };
+
+  const { applyDefaultView } = useDefaultSavedView({
+    table: savedViewsTable,
+    currentSnapshot,
+    currentPage,
+    arePreferencesApplied,
+    onApply: handleApplySnapshot,
+  });
+
   const { handleUpdateTableFilters } = useDataTablePreferences({
     apiEndpoint,
     isInitialConfiguration,
@@ -383,6 +435,7 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     withRecordScopedFilters,
     recordScopeId,
     enableSavingFilterPreference,
+    applyDefaultView,
   });
 
   const {
@@ -396,8 +449,10 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     customFilter,
     customFilters,
     defaultCustomFilterValues,
+    status,
     withoutStoringPreferences,
     withRecordScopedFilters,
+    isSavedViewApplied: appliedViewsCount > 0,
   });
 
   const normalizeNumericCommas = (value: string): string => {
@@ -405,23 +460,15 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
   };
 
   useEffect(() => {
-    const queryParam = buildDateRangeQueryParameter(dateRangeEntries);
-
-    setDateRangeQueryParameter((prev) => {
-      if (prev !== queryParam) {
-        return queryParam;
-      }
-
-      return prev;
-    });
-  }, [dateRangeEntries]);
-
-  useEffect(() => {
     const propsUrl = new URL(
       props.useDocuNinjaApi
         ? docuNinjaEndpoint(props.endpoint)
         : endpoint(props.endpoint)
     );
+
+    filterColumns?.forEach((filterColumn) => {
+      apiEndpoint.searchParams.delete(filterColumn.query_identifier);
+    });
 
     propsUrl.searchParams.forEach((value, key) => {
       if (
@@ -547,7 +594,6 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
     return () => {
       setSelected([]);
       setDateRangeEntries([]);
-      setDateRangeQueryParameter('');
     };
   }, []);
 
@@ -891,9 +937,22 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
           customFilterPlaceholder={props.customFilterPlaceholder}
           onCustomFilterChange={setCustomFilterIfChanged}
           customFilter={customFilter}
+          dropdownsKey={appliedViewsCount}
           rightSide={
             <>
-              {props.rightSide}
+              {savedViewsTable ? (
+                <div className="flex items-center space-x-2">
+                  <SavedViews
+                    table={savedViewsTable}
+                    currentSnapshot={currentSnapshot}
+                    onApply={handleApplySnapshot}
+                  />
+
+                  {props.rightSide}
+                </div>
+              ) : (
+                props.rightSide
+              )}
 
               {props.linkToCreate && (
                 <Guard
@@ -1042,6 +1101,7 @@ export function DataTable<T extends DataTableResource>(props: Props<T>) {
                     className={styleOptions?.thClassName}
                     isCurrentlyUsed={sortedBy === (column.sortKey ?? column.id)}
                     sortKey={column.sortKey}
+                    sortOrder={sort.endsWith('|asc') ? 'asc' : 'desc'}
                     onColumnClick={(data: ColumnSortPayload) => {
                       setSortedBy(data.field);
                       setSort(data.sort);

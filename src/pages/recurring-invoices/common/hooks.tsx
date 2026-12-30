@@ -65,7 +65,8 @@ import { EntityState } from '$app/common/enums/entity-state';
 import { isDeleteActionTriggeredAtom } from '$app/pages/invoices/common/components/ProductsTable';
 
 import { InvoiceSumInclusive } from '$app/common/helpers/invoices/invoice-sum-inclusive';
-import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { ReactTableColumns } from '$app/common/hooks/useReactSettings';
+import { useTableColumns } from '$app/common/hooks/useTableColumns';
 import { useEntityPageIdentifier } from '$app/common/hooks/useEntityPageIdentifier';
 import { UpdatePricesAction } from './components/UpdatePricesAction';
 import { IncreasePricesAction } from './components/IncreasePricesAction';
@@ -652,7 +653,9 @@ export function useAllRecurringInvoiceColumns() {
   return recurringInvoiceColumns.map((column) => normalizeColumnName(column));
 }
 
-export function useRecurringInvoiceColumns() {
+export function useRecurringInvoiceColumns(
+  table: ReactTableColumns = 'recurringInvoice'
+) {
   const colors = useColorScheme();
   const { t } = useTranslation();
 
@@ -668,7 +671,7 @@ export function useRecurringInvoiceColumns() {
   type RecurringInvoiceColumns = (typeof recurringInvoiceColumns)[number];
 
   const formatMoney = useFormatMoney();
-  const reactSettings = useReactSettings();
+  const selectedColumns = useTableColumns(table, defaultColumns);
   const resolveUserName = useResolveUserName();
   const formatCustomFieldValue = useFormatCustomFieldValue();
 
@@ -962,9 +965,6 @@ export function useRecurringInvoiceColumns() {
       format: (value, recurringInvoice) => recurringInvoice.location?.name,
     },
   ];
-
-  const selectedColumns: string[] =
-    reactSettings?.react_table_columns?.recurringInvoice || defaultColumns;
 
   return useSelectedColumns(columns, selectedColumns, getSetting);
 }

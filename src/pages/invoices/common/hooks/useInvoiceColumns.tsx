@@ -25,7 +25,8 @@ import { useTranslation } from 'react-i18next';
 import { InvoiceStatus } from '../components/InvoiceStatus';
 import { useEntityCustomFields } from '$app/common/hooks/useEntityCustomFields';
 import { useResolveUserName } from '$app/common/hooks/useEntityUserFilters';
-import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { ReactTableColumns } from '$app/common/hooks/useReactSettings';
+import { useTableColumns } from '$app/common/hooks/useTableColumns';
 import { useDisableNavigation } from '$app/common/hooks/useDisableNavigation';
 import { DynamicLink } from '$app/components/DynamicLink';
 import { useFormatCustomFieldValue } from '$app/common/hooks/useFormatCustomFieldValue';
@@ -139,7 +140,9 @@ export function useAllInvoiceColumns() {
   return invoiceColumns.map((column) => normalizeColumnName(column));
 }
 
-export function useInvoiceColumns(): DataTableColumns<Invoice> {
+export function useInvoiceColumns(
+  table: ReactTableColumns = 'invoice'
+): DataTableColumns<Invoice> {
   const colors = useColorScheme();
   const invoicePaths = useInvoiceEditorPaths();
   const invoiceColumns = useAllInvoiceColumns();
@@ -150,7 +153,7 @@ export function useInvoiceColumns(): DataTableColumns<Invoice> {
   const hasPermission = useHasPermission();
   const accentColor = useAccentColor();
   const navigate = useNavigate();
-  const reactSettings = useReactSettings();
+  const selectedColumns = useTableColumns(table, defaultColumns);
   const { dateFormat } = useCurrentCompanyDateFormats();
 
   const getSetting = useGetSetting();
@@ -634,9 +637,6 @@ export function useInvoiceColumns(): DataTableColumns<Invoice> {
       format: (value, invoice) => invoice.location?.name,
     },
   ];
-
-  const selectedColumns: string[] =
-    reactSettings?.react_table_columns?.invoice || defaultColumns;
 
   return useSelectedColumns(columns, selectedColumns, getSetting);
 }
