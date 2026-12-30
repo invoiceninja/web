@@ -856,7 +856,7 @@ export function TemplatesAndReminders() {
         })}
         helpText={t('update_existing_reminders_help', {
           defaultValue:
-            'Recalculate reminder dates for existing unpaid invoices using the updated schedule. Leave this off to only affect future invoices.',
+            'Would you like to update the dates of existing unpaid invoices?',
         })}
         onConfirm={(updateReminders) => {
           handleSave({ updateReminders });
