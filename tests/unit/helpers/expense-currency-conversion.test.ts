@@ -45,6 +45,39 @@ describe('computeExpenseConversionPatch', () => {
     expect(computeExpenseConversionPatch(null, expense, lookup)).toBeNull();
   });
 
+  it('initializes exchange_rate to 1 for a blank new expense on initial load', () => {
+    const expense = makeExpense({
+      id: '',
+      exchange_rate: 0,
+      invoice_currency_id: '',
+      foreign_amount: 0,
+    });
+
+    expect(computeExpenseConversionPatch(null, expense, lookup)).toEqual({
+      exchange_rate: 1,
+    });
+  });
+
+  it('preserves exchange_rate for a cloned converted expense on initial load', () => {
+    const expense = makeExpense({
+      id: '',
+      exchange_rate: 2.5,
+      foreign_amount: 250,
+    });
+
+    expect(computeExpenseConversionPatch(null, expense, lookup)).toBeNull();
+  });
+
+  it('returns null for a saved expense with exchange_rate 0 on initial load', () => {
+    const expense = makeExpense({
+      id: 'exp-1',
+      exchange_rate: 0,
+      foreign_amount: 0,
+    });
+
+    expect(computeExpenseConversionPatch(null, expense, lookup)).toBeNull();
+  });
+
   it('preserves saved exchange_rate when switching to a different expense', () => {
     const prev = createCurrencySnapshot(makeExpense({ id: 'exp-1' }));
     const next = makeExpense({
@@ -155,6 +188,17 @@ describe('computeExpenseConversionPatch', () => {
       computeExpenseConversionPatch(
         prev,
         makeExpense({ amount: 100, exchange_rate: 0 }),
+        lookup
+      )
+    ).toEqual({
+      exchange_rate: 1,
+      foreign_amount: 100,
+    });
+
+    expect(
+      computeExpenseConversionPatch(
+        prev,
+        makeExpense({ amount: 100, invoice_currency_id: '', exchange_rate: 0 }),
         lookup
       )
     ).toEqual({

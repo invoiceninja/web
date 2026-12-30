@@ -52,6 +52,12 @@ export function computeExpenseConversionPatch(
   resolveCurrency: CurrencyRateLookup
 ): ConversionPatch | null {
   if (!prev || prev.expenseId !== current.id) {
+    if (!current.id && !current.exchange_rate) {
+      return {
+        exchange_rate: 1,
+      };
+    }
+
     return null;
   }
 
@@ -102,7 +108,7 @@ export function computeExpenseConversionPatch(
 
     return {
       exchange_rate: 1,
-      foreign_amount: 0,
+      foreign_amount: current.amount && invoiceCurrencyId ? current.amount : 0,
     };
   }
 
