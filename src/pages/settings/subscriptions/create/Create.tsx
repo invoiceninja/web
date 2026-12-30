@@ -13,7 +13,6 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useColorScheme } from '$app/common/colors';
-import { Frequency } from '$app/common/enums/frequency';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { route } from '$app/common/helpers/route';
@@ -35,6 +34,7 @@ import { Overview } from '../common/components/Overview';
 import { Settings as SubscriptionSettings } from '../common/components/Settings';
 import { Steps } from '../common/components/Steps';
 import { Webhook } from '../common/components/Webhook';
+import { buildInitialSubscription } from '../common/helpers/initial-subscription';
 import { useHandleChange } from '../common/hooks/useHandleChange';
 
 export function Create() {
@@ -74,17 +74,7 @@ export function Create() {
 
   useEffect(() => {
     if (data) {
-      setSubscription({
-        ...data,
-        frequency_id: Frequency.Monthly,
-        webhook_configuration: {
-          post_purchase_headers: {},
-          post_purchase_body: '',
-          post_purchase_rest_method: '',
-          post_purchase_url: '',
-          return_url: '',
-        },
-      });
+      setSubscription(buildInitialSubscription(data));
     }
   }, [data]);
 
