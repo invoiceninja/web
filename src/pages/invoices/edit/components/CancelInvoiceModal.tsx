@@ -65,6 +65,7 @@ export function CancelInvoiceModal({
           label="Motivo de la rectificación"
           value={cancellationReason}
           changeOverride={true}
+          debounceTimeout={0}
           onValueChange={(value: string) => setCancellationReason(value)}
           required
         />
