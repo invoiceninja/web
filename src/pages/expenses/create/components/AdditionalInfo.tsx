@@ -9,20 +9,16 @@
  */
 
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useColorScheme } from '$app/common/colors';
-import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useReactSettings } from '$app/common/hooks/useReactSettings';
-import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
-import { DecimalInputSeparators } from '$app/common/interfaces/decimal-number-input-separators';
 import { CurrencySelector } from '$app/components/CurrencySelector';
 import { Card, Element } from '$app/components/cards';
 import { InputField } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import Toggle from '$app/components/forms/Toggle';
 import { PaymentTypeSelector } from '$app/components/payment-types/PaymentTypeSelector';
-import { useResolveCurrencySeparator } from '$app/pages/transactions/common/hooks/useResolveCurrencySeparator';
+import { useExpenseCurrencyConversion } from '../../common/hooks/useExpenseCurrencyConversion';
 import { ExpenseCardProps } from './Details';
 
 export function AdditionalInfo(props: ExpenseCardProps) {
@@ -30,20 +26,14 @@ export function AdditionalInfo(props: ExpenseCardProps) {
   const { expense, handleChange, errors } = props;
 
   const colors = useColorScheme();
-  const company = useCurrentCompany();
   const reactSettings = useReactSettings();
 
-  const resolveCurrency = useResolveCurrency();
-  const resolveCurrencySeparator = useResolveCurrencySeparator();
-
-  const [currencySeparators, setCurrencySeparators] =
-    useState<DecimalInputSeparators>({
-      decimalSeparator: ',',
-      precision: 2,
-      thousandSeparator: '.',
-    });
-
-  const [convertCurrency, setConvertCurrency] = useState<boolean>();
+  const {
+    currencySeparators,
+    convertCurrency,
+    setConvertCurrency,
+    onConvertedAmountChange,
+  } = useExpenseCurrencyConversion(expense, handleChange);
 
   const isMarkPaid = () => {
     return (
@@ -64,83 +54,6 @@ export function AdditionalInfo(props: ExpenseCardProps) {
 
     handleChange('payment_date', dayjs().format('YYYY-MM-DD'));
   };
-
-  const onConvertedAmountChange = (value: number) => {
-    if (expense && value) {
-      handleChange('foreign_amount', value);
-
-      if (expense.amount) {
-        handleChange('exchange_rate', value / expense.amount);
-      }
-    } else {
-      handleChange('foreign_amount', 0);
-    }
-  };
-
-  useEffect(() => {
-    if (expense && expense.exchange_rate && expense.invoice_currency_id) {
-      handleChange('foreign_amount', expense.amount * expense.exchange_rate);
-    } else {
-      handleChange('foreign_amount', 0);
-    }
-  }, [expense?.amount]);
-
-  useEffect(() => {
-    if (expense) {
-      handleChange('invoice_currency_id', expense.invoice_currency_id);
-
-      if (expense.invoice_currency_id && expense.currency_id) {
-        const resolveConvertCurrency = resolveCurrency(
-          expense.invoice_currency_id
-        );
-        const expenseCurrency = resolveCurrency(expense.currency_id);
-
-        if (resolveConvertCurrency && expenseCurrency) {
-          const currentExchangeRate =
-            resolveConvertCurrency.exchange_rate /
-            expenseCurrency.exchange_rate;
-
-          handleChange('exchange_rate', currentExchangeRate);
-        }
-      } else {
-        handleChange('foreign_amount', 0);
-        handleChange('exchange_rate', 1);
-      }
-    } else {
-      handleChange('foreign_amount', 0);
-      handleChange('exchange_rate', 1);
-    }
-
-    if (expense?.invoice_currency_id) {
-      const resolvedCurrencySeparators = resolveCurrencySeparator(
-        expense.invoice_currency_id
-      );
-
-      if (resolvedCurrencySeparators) {
-        setCurrencySeparators(resolvedCurrencySeparators);
-      }
-    }
-  }, [expense?.invoice_currency_id, expense?.currency_id]);
-
-  useEffect(() => {
-    if (expense && expense.exchange_rate) {
-      if (expense.amount && expense.invoice_currency_id) {
-        handleChange('foreign_amount', expense.amount * expense.exchange_rate);
-      }
-    } else {
-      handleChange('exchange_rate', 1);
-      handleChange('foreign_amount', 0);
-    }
-  }, [expense?.exchange_rate]);
-
-  useEffect(() => {
-    if (expense && typeof convertCurrency === 'undefined') {
-      setConvertCurrency(
-        Boolean(company?.convert_expense_currency) ||
-          Boolean(expense?.foreign_amount)
-      );
-    }
-  }, [expense]);
 
   return (
     <Card
@@ -233,9 +146,13 @@ export function AdditionalInfo(props: ExpenseCardProps) {
           <Element leftSide={t('exchange_rate')}>
             <NumberInputField
               value={expense.exchange_rate || ''}
-              onValueChange={(value) =>
-                handleChange('exchange_rate', parseFloat(value))
-              }
+              onValueChange={(value) => {
+                const parsed = parseFloat(value);
+                handleChange(
+                  'exchange_rate',
+                  Number.isNaN(parsed) ? 0 : parsed
+                );
+              }}
               errorMessage={errors?.errors.exchange_rate}
               disablePrecision
             />
@@ -253,9 +170,10 @@ export function AdditionalInfo(props: ExpenseCardProps) {
               }
               className="auto"
               value={(expense.foreign_amount || 0).toString()}
-              onValueChange={(value: string) =>
-                onConvertedAmountChange(parseFloat(value))
-              }
+              onValueChange={(value: string) => {
+                const parsed = parseFloat(value);
+                onConvertedAmountChange(Number.isNaN(parsed) ? 0 : parsed);
+              }}
               errorMessage={errors?.errors.foreign_amount}
               disablePrecision
             />
