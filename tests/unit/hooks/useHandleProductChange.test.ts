@@ -1,5 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
-import type { InvoiceItem } from '$app/common/interfaces/invoice-item';
+import {
+  type InvoiceItem,
+  InvoiceItemType,
+} from '$app/common/interfaces/invoice-item';
 import type { Product } from '$app/common/interfaces/product';
 import type { ProductTableResource } from '$app/pages/invoices/common/components/ProductsTable';
 import { useHandleProductChange } from '$app/pages/invoices/common/hooks/useHandleProductChange';
@@ -108,6 +111,80 @@ describe('useHandleProductChange', () => {
         tax_rate1: 10,
         custom_value1: 'Task custom',
         tax_id: '2',
+      })
+    );
+  });
+
+  test.each([
+    [0, 80],
+    [3, 0],
+    [0, 0],
+  ])('keeps zero hours (%s) or zero rate (%s) on a task line when selecting a service', async (quantity, cost) => {
+    const { onChange, handler } = handleChange(
+      'task',
+      lineItem({ quantity, cost })
+    );
+
+    await handler(0, 'pro_plan', product);
+
+    expect(onChange).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        product_key: 'pro_plan',
+        quantity,
+        cost,
+      })
+    );
+  });
+
+  test('fills cost on a blank manual task row while keeping quantity 1', async () => {
+    const { onChange, handler } = handleChange(
+      'task',
+      lineItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        notes: '',
+        product_key: '',
+        tags: '',
+      })
+    );
+
+    await handler(0, 'pro_plan', product);
+
+    expect(onChange).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        product_key: 'pro_plan',
+        quantity: 1,
+        cost: 12,
+        notes: 'The Pro Plan',
+      })
+    );
+  });
+
+  test.each([
+    { notes: 'Existing task' },
+    { task_id: 'task-1', notes: '' },
+  ])('keeps zero rate on a task row with %j', async (overrides) => {
+    const { onChange, handler } = handleChange(
+      'task',
+      lineItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        ...overrides,
+      })
+    );
+
+    await handler(0, 'pro_plan', product);
+
+    expect(onChange).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        product_key: 'pro_plan',
+        quantity: 1,
+        cost: 0,
       })
     );
   });

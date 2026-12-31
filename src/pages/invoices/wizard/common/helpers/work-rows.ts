@@ -10,10 +10,7 @@
 
 import { blankLineItem } from '$app/common/constants/blank-line-item';
 import { endpoint } from '$app/common/helpers';
-import {
-  productLineItemTags,
-  taskLineItemTags,
-} from '$app/common/helpers/line-item-tags';
+import { taskLineItemTags } from '$app/common/helpers/line-item-tags';
 import { request } from '$app/common/helpers/request';
 import { Expense } from '$app/common/interfaces/expense';
 import {
@@ -23,9 +20,20 @@ import {
 import { Product } from '$app/common/interfaces/product';
 import { Tag } from '$app/common/interfaces/tag';
 import { Task } from '$app/common/interfaces/task';
+import {
+  applyProductToLineItem,
+  CurrencyRateResolver,
+  ProductLineItemCompanySettings,
+} from '$app/pages/invoices/common/helpers/apply-product-to-line-item';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
 
 export type WorkSource = 'saved' | 'work';
+
+export interface WorkRowBuildOptions {
+  company?: ProductLineItemCompanySettings;
+  clientCurrencyId?: string;
+  resolveCurrency?: CurrencyRateResolver;
+}
 
 export interface WorkRow {
   id: string;
@@ -34,29 +42,50 @@ export interface WorkRow {
   tag?: string;
   productTags?: Tag[];
   amount: number;
-  build: () => InvoiceItem;
+  build: (options?: WorkRowBuildOptions) => InvoiceItem;
 }
 
-export const productFields = (product: Product): Partial<InvoiceItem> => {
-  return {
-    type_id: InvoiceItemType.Product,
-    product_key: product.product_key,
-    tags: productLineItemTags(product),
-    notes: product.notes || product.product_key,
-    cost: product.price,
-    quantity: product.quantity || 1,
-    tax_name1: product.tax_name1,
-    tax_rate1: product.tax_rate1,
-    tax_name2: product.tax_name2,
-    tax_rate2: product.tax_rate2,
-    tax_name3: product.tax_name3,
-    tax_rate3: product.tax_rate3,
-    tax_id: product.tax_id || '1',
-  };
+export const productToItem = (
+  product: Product,
+  options?: WorkRowBuildOptions
+): InvoiceItem => {
+  return applyProductToWizardItem(
+    {
+      ...blankLineItem(),
+      type_id: InvoiceItemType.Product,
+      quantity: 1,
+    },
+    product,
+    options
+  );
 };
 
-export const productToItem = (product: Product): InvoiceItem => {
-  return { ...blankLineItem(), ...productFields(product) };
+export const applyProductToWizardItem = (
+  item: InvoiceItem,
+  product: Product,
+  options?: WorkRowBuildOptions
+): InvoiceItem => {
+  const isTask = item.type_id === InvoiceItemType.Task;
+  // ItemDescriptionField uses the description input as the product search
+  // box, so item.notes holds the typed search query when a product is picked.
+  // Clear it first so search fragments never become the line description.
+  const lineItem: InvoiceItem = {
+    ...item,
+    notes: '',
+    ...(isTask ? {} : { type_id: InvoiceItemType.Product }),
+  };
+
+  return applyProductToLineItem({
+    lineItem,
+    product,
+    company: options?.company,
+    clientCurrencyId: options?.clientCurrencyId,
+    resolveCurrency: options?.resolveCurrency,
+    relationType: 'client_id',
+    type: isTask ? 'task' : 'product',
+    preserveBilling: isTask,
+    fallbackNotesToProductKey: true,
+  });
 };
 
 export const loadWorkRows = (
@@ -80,7 +109,7 @@ export const loadWorkRows = (
         detail: product.product_key ? product.notes : undefined,
         productTags: product.tags,
         amount: product.price,
-        build: () => productToItem(product),
+        build: (options) => productToItem(product, options),
       }))
     );
   }
