@@ -16,7 +16,9 @@ import { Expense } from '$app/common/interfaces/expense';
 import { Invoice } from '$app/common/interfaces/invoice';
 import {
   buildExpenseLineItem,
+  calculateExpenseTaxRate,
   resolveExpenseLineCurrencyId,
+  resolveInvoiceCurrencyId,
 } from '$app/pages/expenses/common/helpers/expense-line-item';
 import currencies from '../../helpers/data/currencies';
 import baseInvoice from '../../helpers/data/invoice';
@@ -265,29 +267,243 @@ describe('buildExpenseLineItem', () => {
       uses_inclusive_taxes: true,
     });
 
+    const inclusiveToExclusive = buildExpenseLineItem({
+      expense: inclusiveByAmount,
+      targetUsesInclusiveTaxes: false,
+      invoiceCurrencyId: '1',
+    });
+    expect(inclusiveToExclusive.cost).toBe(100);
+    expect(inclusiveToExclusive.tax_rate1).toBe(13);
+    const inclusiveToExclusiveSum = new InvoiceSum(
+      makeInvoice(inclusiveToExclusive, false),
+      USD
+    ).build();
+    expect(inclusiveToExclusiveSum.getTotalTaxes()).toBe(13);
+    expect(inclusiveToExclusiveSum.getTotal()).toBe(113);
+
+    const inclusiveToInclusive = buildExpenseLineItem({
+      expense: inclusiveByAmount,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(inclusiveToInclusive.cost).toBe(113);
+    expect(inclusiveToInclusive.tax_rate1).toBe(13);
+    const inclusiveToInclusiveSum = new InvoiceSumInclusive(
+      makeInvoice(inclusiveToInclusive, true),
+      USD
+    ).build();
+    expect(inclusiveToInclusiveSum.getTotalTaxes()).toBe(13);
+    expect(inclusiveToInclusiveSum.getTotal()).toBe(113);
+
+    const exclusiveToInclusive = buildExpenseLineItem({
+      expense: exclusiveByAmount,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(exclusiveToInclusive.cost).toBe(113);
+    expect(exclusiveToInclusive.tax_rate1).toBe(13);
+    const exclusiveToInclusiveSum = new InvoiceSumInclusive(
+      makeInvoice(exclusiveToInclusive, true),
+      USD
+    ).build();
+    expect(exclusiveToInclusiveSum.getTotalTaxes()).toBe(13);
+    expect(exclusiveToInclusiveSum.getTotal()).toBe(113);
+
+    const foreignToExclusive = buildExpenseLineItem({
+      expense: foreignInclusiveByAmount,
+      targetUsesInclusiveTaxes: false,
+      invoiceCurrencyId: '1',
+    });
+    expect(foreignToExclusive.cost).toBe(200);
+    expect(foreignToExclusive.tax_rate1).toBe(13);
+    const foreignToExclusiveSum = new InvoiceSum(
+      makeInvoice(foreignToExclusive, false),
+      USD
+    ).build();
+    expect(foreignToExclusiveSum.getTotalTaxes()).toBe(26);
+    expect(foreignToExclusiveSum.getTotal()).toBe(226);
+
+    const foreignToInclusive = buildExpenseLineItem({
+      expense: foreignInclusiveByAmount,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(foreignToInclusive.cost).toBe(226);
+    expect(foreignToInclusive.tax_rate1).toBe(13);
+    const foreignToInclusiveSum = new InvoiceSumInclusive(
+      makeInvoice(foreignToInclusive, true),
+      USD
+    ).build();
+    expect(foreignToInclusiveSum.getTotalTaxes()).toBe(26);
+    expect(foreignToInclusiveSum.getTotal()).toBe(226);
+  });
+
+  it('converts multiple fixed-amount inclusive taxes accurately for both calculators', () => {
+    const expense = makeExpense({
+      amount: 115,
+      tax_name1: 'State',
+      tax_amount1: 5,
+      tax_rate1: 0,
+      tax_name2: 'City',
+      tax_amount2: 10,
+      tax_rate2: 0,
+      calculate_tax_by_amount: true,
+      uses_inclusive_taxes: true,
+    });
+
+    const exclusiveItem = buildExpenseLineItem({
+      expense,
+      targetUsesInclusiveTaxes: false,
+      invoiceCurrencyId: '1',
+    });
+    expect(exclusiveItem.cost).toBe(100);
+    expect(exclusiveItem.tax_rate1).toBe(5);
+    expect(exclusiveItem.tax_rate2).toBe(10);
+    const exclusiveSum = new InvoiceSum(
+      makeInvoice(exclusiveItem, false),
+      USD
+    ).build();
+    expect(exclusiveSum.getTotalTaxes()).toBe(15);
+    expect(exclusiveSum.getTotal()).toBe(115);
+
+    const inclusiveItem = buildExpenseLineItem({
+      expense,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(inclusiveItem.cost).toBe(115);
+    expect(inclusiveItem.tax_rate1).toBe(5);
+    expect(inclusiveItem.tax_rate2).toBe(10);
+    const inclusiveSum = new InvoiceSumInclusive(
+      makeInvoice(inclusiveItem, true),
+      USD
+    ).build();
+    expect(inclusiveSum.getTotalTaxes()).toBe(15);
+    expect(inclusiveSum.getTotal()).toBe(115);
+  });
+
+  it('preserves fractional percentages for exclusive fixed-amount taxes', () => {
+    const expense = makeExpense({
+      amount: 100,
+      tax_name1: 'Sales Tax',
+      tax_amount1: 8.25,
+      tax_rate1: 0,
+      calculate_tax_by_amount: true,
+      uses_inclusive_taxes: false,
+    });
+
+    const exclusiveItem = buildExpenseLineItem({
+      expense,
+      targetUsesInclusiveTaxes: false,
+      invoiceCurrencyId: '1',
+    });
+    expect(exclusiveItem.cost).toBe(100);
+    expect(exclusiveItem.tax_rate1).toBe(8.25);
+    const exclusiveSum = new InvoiceSum(
+      makeInvoice(exclusiveItem, false),
+      USD
+    ).build();
+    expect(exclusiveSum.getTotalTaxes()).toBe(8.25);
+    expect(exclusiveSum.getTotal()).toBe(108.25);
+
+    const inclusiveItem = buildExpenseLineItem({
+      expense,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(inclusiveItem.cost).toBe(108.25);
+    expect(inclusiveItem.tax_rate1).toBe(8.25);
+    const inclusiveSum = new InvoiceSumInclusive(
+      makeInvoice(inclusiveItem, true),
+      USD
+    ).build();
+    expect(inclusiveSum.getTotalTaxes()).toBe(8.25);
+    expect(inclusiveSum.getTotal()).toBe(108.25);
+  });
+
+  it('handles non-round fixed-amount inclusive taxes and guards invalid taxable bases', () => {
+    const nonRoundExpense = makeExpense({
+      amount: 300,
+      tax_name1: 'VAT',
+      tax_amount1: 10,
+      tax_rate1: 0,
+      calculate_tax_by_amount: true,
+      uses_inclusive_taxes: true,
+    });
+
+    const exclusiveItem = buildExpenseLineItem({
+      expense: nonRoundExpense,
+      targetUsesInclusiveTaxes: false,
+      invoiceCurrencyId: '1',
+    });
+    expect(exclusiveItem.cost).toBe(290);
     expect(
-      buildExpenseLineItem({
-        expense: inclusiveByAmount,
-        targetUsesInclusiveTaxes: false,
-        invoiceCurrencyId: '1',
-      }).cost
-    ).toBe(100);
+      new InvoiceSum(makeInvoice(exclusiveItem, false), USD).build().getTotal()
+    ).toBe(300);
+
+    const inclusiveItem = buildExpenseLineItem({
+      expense: nonRoundExpense,
+      targetUsesInclusiveTaxes: true,
+      invoiceCurrencyId: '1',
+    });
+    expect(inclusiveItem.cost).toBe(300);
+    expect(
+      new InvoiceSumInclusive(makeInvoice(inclusiveItem, true), USD)
+        .build()
+        .getTotal()
+    ).toBe(300);
 
     expect(
-      buildExpenseLineItem({
-        expense: exclusiveByAmount,
-        targetUsesInclusiveTaxes: true,
-        invoiceCurrencyId: '1',
-      }).cost
-    ).toBe(113);
+      calculateExpenseTaxRate(
+        makeExpense({
+          amount: 0,
+          tax_amount1: 10,
+          calculate_tax_by_amount: true,
+          uses_inclusive_taxes: true,
+        }),
+        10,
+        0
+      )
+    ).toBe(0);
 
     expect(
-      buildExpenseLineItem({
-        expense: foreignInclusiveByAmount,
-        targetUsesInclusiveTaxes: false,
-        invoiceCurrencyId: '1',
-      }).cost
-    ).toBe(200);
+      calculateExpenseTaxRate(
+        makeExpense({
+          amount: 100,
+          tax_amount1: 100,
+          calculate_tax_by_amount: true,
+          uses_inclusive_taxes: true,
+        }),
+        100,
+        0
+      )
+    ).toBe(0);
+
+    expect(
+      calculateExpenseTaxRate(
+        makeExpense({
+          amount: 100,
+          tax_amount1: 120,
+          calculate_tax_by_amount: true,
+          uses_inclusive_taxes: true,
+        }),
+        120,
+        0
+      )
+    ).toBe(0);
+
+    expect(
+      calculateExpenseTaxRate(
+        makeExpense({
+          amount: 1e9,
+          tax_amount1: 1,
+          calculate_tax_by_amount: true,
+          uses_inclusive_taxes: false,
+        }),
+        1,
+        0
+      )
+    ).toBe(0);
   });
 
   it('uses foreign_amount only when expense currency differs from invoice currency', () => {
@@ -348,6 +564,60 @@ describe('buildExpenseLineItem', () => {
 
     expect(jpyItem.cost).toBe(1000);
     expect(jpyItem.line_total).toBe(1000);
+  });
+});
+
+describe('resolveInvoiceCurrencyId', () => {
+  it('prefers explicit client currency over group and company currencies', () => {
+    expect(
+      resolveInvoiceCurrencyId(
+        {
+          settings: { currency_id: '3' },
+          group_settings: { settings: { currency_id: '2' } } as any,
+        },
+        '1'
+      )
+    ).toBe('3');
+  });
+
+  it('falls back to group settings currency when client currency is empty', () => {
+    expect(
+      resolveInvoiceCurrencyId(
+        {
+          settings: { currency_id: '' },
+          group_settings: { settings: { currency_id: '2' } } as any,
+        },
+        '1'
+      )
+    ).toBe('2');
+  });
+
+  it('falls back to company currency when client and group currencies are empty', () => {
+    expect(
+      resolveInvoiceCurrencyId(
+        {
+          settings: { currency_id: '' },
+          group_settings: { settings: { currency_id: '' } } as any,
+        },
+        '1'
+      )
+    ).toBe('1');
+  });
+
+  it('returns undefined when group_settings_id is set but group_settings is not loaded', () => {
+    expect(
+      resolveInvoiceCurrencyId(
+        {
+          settings: { currency_id: '' },
+          group_settings_id: 'group-1',
+        },
+        '1'
+      )
+    ).toBeUndefined();
+  });
+
+  it('returns undefined when no client is provided', () => {
+    expect(resolveInvoiceCurrencyId(undefined, '1')).toBeUndefined();
   });
 });
 

@@ -14,6 +14,7 @@ import {
   percentageOf,
   roundToPrecision,
 } from '$app/common/helpers/invoices/round';
+import { Client } from '$app/common/interfaces/client';
 import { Expense } from '$app/common/interfaces/expense';
 import {
   InvoiceItem,
@@ -26,14 +27,59 @@ export function calculateExpenseTaxRate(
   defaultRate: number
 ): number {
   if (expense.calculate_tax_by_amount) {
-    if (expense.uses_inclusive_taxes) {
-      return Math.round(((amount / expense.amount) * 100 * 1000) / 10) / 100;
+    const taxAmount = Number(amount || 0);
+
+    if (!taxAmount) {
+      return 0;
     }
 
-    return Math.round(((amount / expense.amount) * 1000) / 10) / 1;
+    const totalTaxAmount =
+      Number(expense.tax_amount1 || 0) +
+      Number(expense.tax_amount2 || 0) +
+      Number(expense.tax_amount3 || 0);
+    const taxableAmount = expense.uses_inclusive_taxes
+      ? expense.amount - totalTaxAmount
+      : expense.amount;
+
+    if (
+      !expense.amount ||
+      Math.abs(taxableAmount) < 1e-10 ||
+      expense.amount * taxableAmount <= 0
+    ) {
+      return 0;
+    }
+
+    const rate = (taxAmount / taxableAmount) * 100;
+
+    return Math.abs(rate) < 1e-6 ? 0 : roundToPrecision(rate, 6);
   }
 
   return defaultRate;
+}
+
+export function resolveInvoiceCurrencyId(
+  client?: Partial<
+    Pick<Client, 'settings' | 'group_settings' | 'group_settings_id'>
+  >,
+  companyCurrencyId?: string
+): string | undefined {
+  if (!client) {
+    return undefined;
+  }
+
+  if (client.settings?.currency_id) {
+    return client.settings.currency_id;
+  }
+
+  if (client.group_settings?.settings?.currency_id) {
+    return client.group_settings.settings.currency_id;
+  }
+
+  if (client.group_settings_id && !client.group_settings) {
+    return undefined;
+  }
+
+  return companyCurrencyId;
 }
 
 function usesForeignExpenseAmount(
