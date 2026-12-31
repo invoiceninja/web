@@ -14,6 +14,7 @@ import { route } from '$app/common/helpers/route';
 import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useInvoiceEditorPaths } from '$app/common/hooks/useInvoiceEditor';
 import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
+import { Client } from '$app/common/interfaces/client';
 import { Expense } from '$app/common/interfaces/expense';
 import { Invoice } from '$app/common/interfaces/invoice';
 import { useBlankInvoiceQuery } from '$app/common/queries/invoices';
@@ -22,10 +23,12 @@ import {
   buildExpenseLineItem,
   calculateExpenseTaxRate,
   resolveExpenseLineCurrencyId,
+  resolveInvoiceCurrencyId,
 } from './helpers/expense-line-item';
 
 interface Params {
   onlyAddToInvoice?: boolean;
+  client?: Client;
 }
 export function useInvoiceExpense(params?: Params) {
   const invoicePaths = useInvoiceEditorPaths();
@@ -37,7 +40,7 @@ export function useInvoiceExpense(params?: Params) {
 
   const setInvoice = useSetAtom(invoiceAtom);
 
-  const { onlyAddToInvoice } = params || {};
+  const { onlyAddToInvoice, client } = params || {};
 
   const getPrecision = (expense: Expense, invoiceCurrencyId?: string) => {
     const currencyId = resolveExpenseLineCurrencyId(
@@ -56,7 +59,14 @@ export function useInvoiceExpense(params?: Params) {
           return current;
         }
 
-        const invoiceCurrencyId = current.client?.settings.currency_id;
+        const resolvedClient =
+          (client && (!current.client_id || client.id === current.client_id)
+            ? client
+            : undefined) || current.client;
+        const invoiceCurrencyId = resolveInvoiceCurrencyId(
+          resolvedClient,
+          company?.settings.currency_id
+        );
         const targetUsesInclusiveTaxes = Boolean(current.uses_inclusive_taxes);
 
         return {
@@ -87,11 +97,18 @@ export function useInvoiceExpense(params?: Params) {
       invoice.project_id = expenses[0]?.project_id;
       invoice.vendor_id = expenses[0]?.vendor_id;
 
+      const resolvedClient = expenses[0]?.client;
+      const invoiceCurrencyId = resolveInvoiceCurrencyId(
+        resolvedClient,
+        company?.settings.currency_id
+      );
+
       const lineItems = expenses.map((expense) =>
         buildExpenseLineItem({
           expense,
           targetUsesInclusiveTaxes: Boolean(invoice.uses_inclusive_taxes),
-          precision: getPrecision(expense),
+          invoiceCurrencyId,
+          precision: getPrecision(expense, invoiceCurrencyId),
         })
       );
 

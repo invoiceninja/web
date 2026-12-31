@@ -321,7 +321,11 @@ export default function Create() {
         )}
       </Default>
 
-      <AddUninvoicedItemsButton invoice={invoice} setInvoice={setInvoice} />
+      <AddUninvoicedItemsButton
+        invoice={invoice}
+        setInvoice={setInvoice}
+        client={client}
+      />
     </>
   );
 }

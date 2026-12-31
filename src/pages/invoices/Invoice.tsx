@@ -293,7 +293,11 @@ export default function Invoice() {
         )}
       </Default>
 
-      <AddUninvoicedItemsButton invoice={invoice} setInvoice={setInvoice} />
+      <AddUninvoicedItemsButton
+        invoice={invoice}
+        setInvoice={setInvoice}
+        client={client}
+      />
 
       {modal}
     </>

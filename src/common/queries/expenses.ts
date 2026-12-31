@@ -54,9 +54,12 @@ export function useExpenseQuery(params: ExpenseParams) {
     queryFn: () =>
       request(
         'GET',
-        endpoint('/api/v1/expenses/:id?include=category,vendor,client', {
-          id: params.id,
-        })
+        endpoint(
+          '/api/v1/expenses/:id?include=category,vendor,client.group_settings',
+          {
+            id: params.id,
+          }
+        )
       ).then((response) => response.data.data),
 
     enabled: (params.enabled ?? true) && Boolean(params.id),

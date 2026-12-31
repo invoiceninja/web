@@ -16,6 +16,7 @@ import { date } from '$app/common/helpers';
 import { useAccentColor } from '$app/common/hooks/useAccentColor';
 import { useCurrentCompanyDateFormats } from '$app/common/hooks/useCurrentCompanyDateFormats';
 import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { Client } from '$app/common/interfaces/client';
 import { Expense } from '$app/common/interfaces/expense';
 import { Invoice } from '$app/common/interfaces/invoice';
 import { InvoiceItemType } from '$app/common/interfaces/invoice-item';
@@ -53,12 +54,13 @@ const Div = styled.div`
 interface Props {
   invoice: Invoice | undefined;
   setInvoice: Dispatch<SetStateAction<Invoice | undefined>>;
+  client?: Client;
 }
 
 export function AddUninvoicedItemsButton(props: Props) {
   const [t] = useTranslation();
 
-  const { invoice, setInvoice } = props;
+  const { invoice, setInvoice, client } = props;
 
   const colors = useColorScheme();
   const accentColor = useAccentColor();
@@ -66,7 +68,7 @@ export function AddUninvoicedItemsButton(props: Props) {
   const { dateFormat } = useCurrentCompanyDateFormats();
 
   const invoiceTasks = useInvoiceTask({ onlyAddToInvoice: true });
-  const { create } = useInvoiceExpense({ onlyAddToInvoice: true });
+  const { create } = useInvoiceExpense({ onlyAddToInvoice: true, client });
   const invoiceProducts = useInvoiceProducts({ onlyAddToInvoice: true });
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
