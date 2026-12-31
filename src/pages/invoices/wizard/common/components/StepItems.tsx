@@ -400,7 +400,7 @@ export function StepItems({ wizard, embedded }: Props) {
                     {formatMoney(
                       (item.cost ?? 0) * (item.quantity ?? 0),
                       wizard.client?.country_id,
-                      wizard.client?.settings?.currency_id,
+                      invoiceCurrencyId,
                       2
                     )}
                   </div>
@@ -468,7 +468,7 @@ export function StepItems({ wizard, embedded }: Props) {
           value={formatMoney(
             totals.subtotal,
             wizard.client?.country_id,
-            wizard.client?.settings?.currency_id,
+            invoiceCurrencyId,
             2
           )}
         />
@@ -479,7 +479,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               totals.discount,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -492,7 +492,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               row.total,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -505,7 +505,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               row.total,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -516,7 +516,7 @@ export function StepItems({ wizard, embedded }: Props) {
           value={formatMoney(
             totals.total,
             wizard.client?.country_id,
-            wizard.client?.settings?.currency_id,
+            invoiceCurrencyId,
             2
           )}
           strong

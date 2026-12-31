@@ -145,7 +145,7 @@ export function StepRecipient({ wizard }: Props) {
       request(
         'GET',
         endpoint(
-          '/api/v1/clients?status=active&sort=display_name|asc&per_page=5&filter=:filter',
+          '/api/v1/clients?include=group_settings&status=active&sort=display_name|asc&per_page=5&filter=:filter',
           { filter: encodeURIComponent(name.trim()) }
         ),
         {},
@@ -297,7 +297,7 @@ export function StepRecipient({ wizard }: Props) {
     return request(
       'GET',
       endpoint(
-        '/api/v1/clients?status=active&sort=display_name|asc&per_page=5&filter=:filter',
+        '/api/v1/clients?include=group_settings&status=active&sort=display_name|asc&per_page=5&filter=:filter',
         { filter: encodeURIComponent(name.trim()) }
       ),
       {},
