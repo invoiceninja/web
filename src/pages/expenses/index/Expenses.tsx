@@ -119,7 +119,7 @@ export default function Expenses() {
     <Default title={t('expenses')} breadcrumbs={pages} docsLink="en/expenses">
       <DataTable
         resource="expense"
-        endpoint={`/api/v1/expenses?include=client,vendor,category,project${
+        endpoint={`/api/v1/expenses?include=client.group_settings,vendor,category,project${
           shouldShowTagFilter ? ',tags' : ''
         }&without_deleted_clients=true&without_deleted_vendors=true&sort=id|desc${
           shouldShowTagFilter ? '' : '&tag_ids='

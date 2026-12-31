@@ -17,26 +17,29 @@ import { MdTextSnippet } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 import { styled } from 'styled-components';
 import { useColorScheme } from '$app/common/colors';
-import { blankLineItem } from '$app/common/constants/blank-line-item';
 import { endpoint } from '$app/common/helpers';
 import { request } from '$app/common/helpers/request';
 import { route } from '$app/common/helpers/route';
 import { toast } from '$app/common/helpers/toast/toast';
 import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useHasPermission } from '$app/common/hooks/permissions/useHasPermission';
+import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useEntityAssigned } from '$app/common/hooks/useEntityAssigned';
 import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
 import { Expense } from '$app/common/interfaces/expense';
 import { GenericSingleResourceResponse } from '$app/common/interfaces/generic-api-response';
 import { Invoice } from '$app/common/interfaces/invoice';
-import { InvoiceItemType } from '$app/common/interfaces/invoice-item';
 import { DropdownElement } from '$app/components/dropdown/DropdownElement';
 import { Button } from '$app/components/forms';
 import { Icon } from '$app/components/icons/Icon';
 import { Modal } from '$app/components/Modal';
 import { Spinner } from '$app/components/Spinner';
 import { invoiceAtom } from '$app/pages/invoices/common/atoms';
-import { useInvoiceExpense } from '../useInvoiceExpense';
+import {
+  buildExpenseLineItem,
+  resolveExpenseLineCurrencyId,
+  resolveInvoiceCurrencyId,
+} from '../helpers/expense-line-item';
 
 interface Props {
   expenses: Expense[];
@@ -58,8 +61,8 @@ export function AddToInvoiceAction(props: Props) {
   const formatMoney = useFormatMoney();
   const hasPermission = useHasPermission();
   const entityAssigned = useEntityAssigned();
+  const company = useCurrentCompany();
   const resolveCurrency = useResolveCurrency();
-  const { calculatedTaxRate } = useInvoiceExpense();
 
   const colors = useColorScheme();
   const queryClient = useQueryClient();
@@ -82,57 +85,36 @@ export function AddToInvoiceAction(props: Props) {
     setVisibleModal(true);
   };
 
-  const getCurrentAmount = (expense: Expense, invoice: Invoice) => {
-    if (expense.currency_id !== invoice.client?.settings.currency_id) {
-      return expense.foreign_amount > 0
-        ? expense.foreign_amount
-        : expense.amount;
-    }
-
-    return expense.amount;
-  };
-
   const handleAddToInvoice = (invoice: Invoice) => {
+    const invoiceCurrencyId = resolveInvoiceCurrencyId(
+      invoice.client,
+      company?.settings.currency_id
+    );
+    const targetUsesInclusiveTaxes = Boolean(invoice.uses_inclusive_taxes);
+
     setInvoice(
       () =>
         invoice && {
           ...invoice,
           line_items: [
             ...invoice.line_items,
-            ...expenses.map((expense) => ({
-              ...blankLineItem(),
-              type_id: InvoiceItemType.Product,
-              cost: getCurrentAmount(expense, invoice),
-              quantity: 1,
-              product_key: expense?.category?.name ?? '',
-              notes: expense.public_notes,
-              line_total: Number(
-                (getCurrentAmount(expense, invoice) * 1).toPrecision(2)
-              ),
-              expense_id: expense.id,
-              tax_name1: expense.tax_name1,
-              tax_rate1: calculatedTaxRate(
+            ...expenses.map((expense) => {
+              const currencyId = resolveExpenseLineCurrencyId(
                 expense,
-                expense.tax_amount1,
-                expense.tax_rate1
-              ),
-              tax_name2: expense.tax_name2,
-              tax_rate2: calculatedTaxRate(
+                invoiceCurrencyId,
+                company?.settings.currency_id
+              );
+              const precision = currencyId
+                ? (resolveCurrency(currencyId)?.precision ?? 2)
+                : 2;
+
+              return buildExpenseLineItem({
                 expense,
-                expense.tax_amount2,
-                expense.tax_rate2
-              ),
-              tax_name3: expense.tax_name3,
-              tax_rate3: calculatedTaxRate(
-                expense,
-                expense.tax_amount3,
-                expense.tax_rate3
-              ),
-              custom_value1: expense.custom_value1,
-              custom_value2: expense.custom_value2,
-              custom_value3: expense.custom_value3,
-              custom_value4: expense.custom_value4,
-            })),
+                targetUsesInclusiveTaxes,
+                invoiceCurrencyId,
+                precision,
+              });
+            }),
           ],
         }
     );
@@ -152,19 +134,19 @@ export function AddToInvoiceAction(props: Props) {
         .fetchQuery({
           queryKey: [
             '/api/v1/invoices',
-            `include=client&status_id=1,2,3&is_deleted=true&filter_deleted_clients=true&client_id=${expenses[0]?.client_id}`,
+            `include=client.group_settings&status=active&status_id=1,2,3&filter_deleted_clients=true&client_id=${expenses[0]?.client_id}`,
           ],
 
           queryFn: () =>
             request(
               'GET',
               endpoint(
-                '/api/v1/invoices?include=client.group_settings&status_id=1,2,3&is_deleted=true&filter_deleted_clients=true&client_id=:clientId',
+                '/api/v1/invoices?include=client.group_settings&status=active&status_id=1,2,3&filter_deleted_clients=true&client_id=:clientId',
                 { clientId: expenses[0]?.client_id || '' }
               )
             ),
 
-          staleTime: Infinity,
+          staleTime: 0,
         })
         .then((response: GenericSingleResourceResponse<Invoice[]>) => {
           if (hasPermission('edit_invoice')) {
@@ -205,7 +187,10 @@ export function AddToInvoiceAction(props: Props) {
                   {formatMoney(
                     invoice.amount,
                     invoice.client?.country_id,
-                    invoice.client?.settings.currency_id
+                    resolveInvoiceCurrencyId(
+                      invoice.client,
+                      company?.settings.currency_id
+                    )
                   )}
                 </p>
               </Div>

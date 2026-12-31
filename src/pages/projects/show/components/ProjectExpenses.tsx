@@ -58,7 +58,7 @@ export function ProjectExpenses({ project }: Props) {
       resource="expense"
       columns={columns}
       customActions={actions}
-      endpoint={`/api/v1/expenses?include=client,vendor,category,project&without_deleted_clients=true&without_deleted_vendors=true&sort=id|desc&project_ids=${project.id}`}
+      endpoint={`/api/v1/expenses?include=client.group_settings,vendor,category,project&without_deleted_clients=true&without_deleted_vendors=true&sort=id|desc&project_ids=${project.id}`}
       bulkRoute="/api/v1/expenses/bulk"
       linkToCreate={route(
         '/expenses/create?project=:projectId&client=:clientId',

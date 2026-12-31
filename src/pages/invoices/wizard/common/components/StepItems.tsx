@@ -20,6 +20,7 @@ import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useAccentColor } from '$app/common/hooks/useAccentColor';
 import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useReactSettings } from '$app/common/hooks/useReactSettings';
+import { useResolveCurrency } from '$app/common/hooks/useResolveCurrency';
 import {
   InvoiceItem,
   InvoiceItemType,
@@ -32,6 +33,7 @@ import { Button, InputLabel } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import { HiddenResourceTaxesAlert } from '$app/components/HiddenResourceTaxesAlert';
 import { LineItemTagsSelector } from '$app/components/tags/LineItemTagsSelector';
+import { resolveInvoiceCurrencyId } from '$app/pages/expenses/common/helpers/expense-line-item';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
@@ -80,6 +82,7 @@ export function StepItems({ wizard, embedded }: Props) {
   const formatMoney = useFormatMoney();
   const [t] = useTranslation();
   const company = useCurrentCompany();
+  const resolveCurrency = useResolveCurrency();
   const dispatch = useDispatch();
 
   const items = wizard.invoice?.line_items ?? [];
@@ -243,6 +246,13 @@ export function StepItems({ wizard, embedded }: Props) {
   const recipientEmail = contactEmail(emailableContact(wizard.client));
   const totals = wizard.totals;
   const inclusive = Boolean(wizard.invoice?.uses_inclusive_taxes);
+  const invoiceCurrencyId = resolveInvoiceCurrencyId(
+    wizard.client,
+    company?.settings.currency_id
+  );
+  const currencyPrecision =
+    resolveCurrency(invoiceCurrencyId || company?.settings.currency_id)
+      ?.precision ?? 2;
 
   return (
     <StepTransition>
@@ -390,7 +400,7 @@ export function StepItems({ wizard, embedded }: Props) {
                     {formatMoney(
                       (item.cost ?? 0) * (item.quantity ?? 0),
                       wizard.client?.country_id,
-                      wizard.client?.settings?.currency_id,
+                      invoiceCurrencyId,
                       2
                     )}
                   </div>
@@ -458,7 +468,7 @@ export function StepItems({ wizard, embedded }: Props) {
           value={formatMoney(
             totals.subtotal,
             wizard.client?.country_id,
-            wizard.client?.settings?.currency_id,
+            invoiceCurrencyId,
             2
           )}
         />
@@ -469,7 +479,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               totals.discount,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -482,7 +492,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               row.total,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -495,7 +505,7 @@ export function StepItems({ wizard, embedded }: Props) {
             value={formatMoney(
               row.total,
               wizard.client?.country_id,
-              wizard.client?.settings?.currency_id,
+              invoiceCurrencyId,
               2
             )}
           />
@@ -506,7 +516,7 @@ export function StepItems({ wizard, embedded }: Props) {
           value={formatMoney(
             totals.total,
             wizard.client?.country_id,
-            wizard.client?.settings?.currency_id,
+            invoiceCurrencyId,
             2
           )}
           strong
@@ -565,6 +575,9 @@ export function StepItems({ wizard, embedded }: Props) {
         source={picker ?? 'saved'}
         clientId={clientId}
         exclude={usedWork}
+        usesInclusiveTaxes={inclusive}
+        currencyId={invoiceCurrencyId}
+        precision={currencyPrecision}
         onClose={() => setPicker(null)}
         onPick={(item) => {
           const blankIndex = items.findIndex(isBlankItem);

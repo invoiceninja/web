@@ -23,9 +23,20 @@ import {
 import { Product } from '$app/common/interfaces/product';
 import { Tag } from '$app/common/interfaces/tag';
 import { Task } from '$app/common/interfaces/task';
+import {
+  buildExpenseLineItem,
+  resolveExpenseBaseAmount,
+  resolveExpenseLineCurrencyId,
+} from '$app/pages/expenses/common/helpers/expense-line-item';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
 
 export type WorkSource = 'saved' | 'work';
+
+export interface WorkRowBuildOptions {
+  targetUsesInclusiveTaxes?: boolean;
+  invoiceCurrencyId?: string;
+  precision?: number;
+}
 
 export interface WorkRow {
   id: string;
@@ -34,7 +45,8 @@ export interface WorkRow {
   tag?: string;
   productTags?: Tag[];
   amount: number;
-  build: () => InvoiceItem;
+  currencyId?: string;
+  build: (options?: WorkRowBuildOptions) => InvoiceItem;
 }
 
 export const productFields = (product: Product): Partial<InvoiceItem> => {
@@ -62,7 +74,8 @@ export const productToItem = (product: Product): InvoiceItem => {
 export const loadWorkRows = (
   source: WorkSource,
   query: string,
-  clientId: string
+  clientId: string,
+  invoiceCurrencyId?: string
 ): Promise<WorkRow[]> => {
   if (source === 'saved') {
     return request(
@@ -139,60 +152,33 @@ export const loadWorkRows = (
     const expenseRows: WorkRow[] = expenses
       .filter((expense) => !expense.invoice_id && expense.should_be_invoiced)
       .map((expense) => {
-        const cost =
-          expense.foreign_amount > 0 ? expense.foreign_amount : expense.amount;
+        const amount = resolveExpenseBaseAmount(expense, invoiceCurrencyId);
 
         return {
           id: `expense-${expense.id}`,
           title: expense.public_notes || `Expense ${expense.number}`,
           tag: 'expense',
           detail: expense.date,
-          amount: cost,
-          build: () => ({
-            ...blankLineItem(),
-            type_id: InvoiceItemType.Product,
-            expense_id: expense.id,
-            notes: expense.public_notes || `Expense ${expense.number}`,
-            quantity: 1,
-            cost,
-            tax_name1: expense.tax_name1,
-            tax_rate1: taxRateOf(
+          amount,
+          currencyId: resolveExpenseLineCurrencyId(expense, invoiceCurrencyId),
+          build: (options) => {
+            const lineItem = buildExpenseLineItem({
               expense,
-              expense.tax_amount1,
-              expense.tax_rate1
-            ),
-            tax_name2: expense.tax_name2,
-            tax_rate2: taxRateOf(
-              expense,
-              expense.tax_amount2,
-              expense.tax_rate2
-            ),
-            tax_name3: expense.tax_name3,
-            tax_rate3: taxRateOf(
-              expense,
-              expense.tax_amount3,
-              expense.tax_rate3
-            ),
-          }),
+              targetUsesInclusiveTaxes:
+                options?.targetUsesInclusiveTaxes ??
+                Boolean(expense.uses_inclusive_taxes),
+              invoiceCurrencyId: options?.invoiceCurrencyId,
+              precision: options?.precision,
+            });
+
+            return {
+              ...lineItem,
+              notes: expense.public_notes || `Expense ${expense.number}`,
+            };
+          },
         };
       });
 
     return [...taskRows, ...expenseRows];
   });
-};
-
-const taxRateOf = (
-  expense: Expense,
-  amount: number,
-  fallback: number
-): number => {
-  if (!expense.calculate_tax_by_amount) {
-    return fallback;
-  }
-
-  if (expense.uses_inclusive_taxes) {
-    return Math.round(((amount / expense.amount) * 100 * 1000) / 10) / 100;
-  }
-
-  return Math.round(((amount / expense.amount) * 1000) / 10) / 1;
 };

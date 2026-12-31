@@ -8,22 +8,25 @@
  * @license https://www.elastic.co/licensing/elastic-license
  */
 
-import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
-import { useColorScheme } from '$app/common/colors';
-import { InvoiceItem } from '$app/common/interfaces/invoice-item';
-import { Modal } from '$app/components/Modal';
-import { Spinner } from '$app/components/Spinner';
-import { InputField } from '$app/components/forms';
-import { TagPills } from '$app/components/tags/TagPills';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { WorkRow, WorkSource, loadWorkRows } from '../helpers/work-rows';
+import { useColorScheme } from '$app/common/colors';
+import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
+import { InvoiceItem } from '$app/common/interfaces/invoice-item';
+import { InputField } from '$app/components/forms';
+import { Modal } from '$app/components/Modal';
+import { Spinner } from '$app/components/Spinner';
+import { TagPills } from '$app/components/tags/TagPills';
+import { loadWorkRows, WorkRow, WorkSource } from '../helpers/work-rows';
 
 interface Props {
   open: boolean;
   source: WorkSource;
   clientId: string;
   exclude?: string[];
+  usesInclusiveTaxes?: boolean;
+  currencyId?: string;
+  precision?: number;
   onClose: () => void;
   onPick: (item: InvoiceItem) => void;
 }
@@ -33,6 +36,9 @@ export function WorkPicker({
   source,
   clientId,
   exclude = [],
+  usesInclusiveTaxes,
+  currencyId,
+  precision,
   onClose,
   onPick,
 }: Props) {
@@ -59,7 +65,7 @@ export function WorkPicker({
 
     setLoading(true);
 
-    loadWorkRows(source, query, clientId)
+    loadWorkRows(source, query, clientId, currencyId)
       .then((result) => !cancelled && setRows(result))
       .catch(() => !cancelled && setRows([]))
       .finally(() => !cancelled && setLoading(false));
@@ -67,7 +73,7 @@ export function WorkPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, source, query, clientId]);
+  }, [open, source, query, clientId, currencyId]);
 
   const visible = rows.filter((row) => !exclude.includes(row.id));
 
@@ -105,7 +111,13 @@ export function WorkPicker({
               key={row.id}
               type="button"
               onClick={() => {
-                onPick(row.build());
+                onPick(
+                  row.build({
+                    targetUsesInclusiveTaxes: usesInclusiveTaxes,
+                    invoiceCurrencyId: currencyId,
+                    precision,
+                  })
+                );
                 onClose();
               }}
               className="w-full text-left px-3.5 py-3 flex items-start justify-between gap-4 border"
@@ -147,7 +159,7 @@ export function WorkPicker({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {formatMoney(row.amount, undefined, undefined, 2)}
+                {formatMoney(row.amount, undefined, row.currencyId, 2)}
               </span>
             </button>
           ))}
