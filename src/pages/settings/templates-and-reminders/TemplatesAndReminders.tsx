@@ -19,6 +19,8 @@ import { endpoint, isHosted, isSelfHosted } from '$app/common/helpers';
 import { generateEmailPreview } from '$app/common/helpers/emails/generate-email-preview';
 import { request } from '$app/common/helpers/request';
 import { route } from '$app/common/helpers/route';
+import { useAdmin } from '$app/common/hooks/permissions/useHasPermission';
+import { useCurrentCompany } from '$app/common/hooks/useCurrentCompany';
 import { useCurrentSettingsLevel } from '$app/common/hooks/useCurrentSettingsLevel';
 import { useDisableSettingsField } from '$app/common/hooks/useDisableSettingsField';
 import { useInjectCompanyChanges } from '$app/common/hooks/useInjectCompanyChanges';
@@ -38,6 +40,8 @@ import { PropertyCheckbox } from '$app/components/PropertyCheckbox';
 import { SettingsLabel } from '$app/components/SettingsLabel';
 import { Spinner } from '$app/components/Spinner';
 import { EmailTemplate } from '$app/pages/invoices/email/components/Mailer';
+import { SyncConfirmModal } from '../common/components/SyncConfirmModal';
+import { haveInvoiceReminderSettingsChanged } from '../common/helpers/invoice-reminders';
 import { useDiscardChanges } from '../common/hooks/useDiscardChanges';
 import {
   isCompanySettingsFormBusy,
@@ -195,8 +199,13 @@ export function TemplatesAndReminders() {
 
   const colors = useColorScheme();
   const company = useInjectCompanyChanges();
+  const currentCompany = useCurrentCompany();
+  const { isAdmin } = useAdmin();
   const isFormBusy = useAtomValue(isCompanySettingsFormBusy);
   const { isCompanySettingsActive } = useCurrentSettingsLevel();
+
+  const [isUpdateRemindersModalOpen, setIsUpdateRemindersModalOpen] =
+    useState<boolean>(false);
 
   const onCancel = useDiscardChanges();
   const handleSave = useHandleCompanySave();
@@ -477,336 +486,382 @@ export function TemplatesAndReminders() {
   const variables =
     templateId === 'payment' ? paymentVariables : commonVariables;
 
+  const handleOnSaveClick = () => {
+    if (isFormBusy) {
+      return;
+    }
+
+    if (
+      isCompanySettingsActive &&
+      isAdmin &&
+      currentCompany &&
+      company?.settings &&
+      haveInvoiceReminderSettingsChanged(
+        currentCompany.settings,
+        company.settings
+      )
+    ) {
+      setIsUpdateRemindersModalOpen(true);
+    } else {
+      handleSave();
+    }
+  };
+
   return (
-    <Settings
-      title={t('templates_and_reminders')}
-      docsLink="en/advanced-settings/#templates_and_reminders"
-      breadcrumbs={pages}
-      onSaveClick={handleSave}
-      onCancelClick={onCancel}
-      disableSaveButton={showPlanAlert || isFormBusy}
-    >
-      <AdvancedSettingsPlanAlert />
-
-      <Card
+    <>
+      <Settings
         title={t('templates_and_reminders')}
-        className="shadow-sm"
-        style={{ borderColor: colors.$24 }}
-        headerStyle={{ borderColor: colors.$20 }}
+        docsLink="en/advanced-settings/#templates_and_reminders"
+        breadcrumbs={pages}
+        onSaveClick={handleOnSaveClick}
+        onCancelClick={onCancel}
+        disableSaveButton={showPlanAlert || isFormBusy}
       >
-        <div className="px-4 sm:px-6 pb-1">
-          <TemplateSelector
-            value={templateId}
-            onChange={(value) => {
-              if (value === templateId) {
-                return;
-              }
+        <AdvancedSettingsPlanAlert />
 
-              setTemplateId(value);
-
-              if (!isCompanySettingsActive) {
-                setTemplateBody(undefined);
-                setPreview(undefined);
-              }
-            }}
-            rightSide={
-              !isCompanySettingsActive ? (
-                <PropertyCheckbox
-                  checked={Boolean(
-                    typeof company?.settings[emailTemplateKey] !== 'undefined'
-                  )}
-                  propertyKey={emailTemplateKey}
-                  labelElement={<SettingsLabel label={t('enabled')} />}
-                  defaultValue={templateId || 'invoice'}
-                  onCheckboxChange={(value) => handleChangingCheckbox(value)}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-
-        <Element
-          leftSide={t('subject')}
-          disabledLabels={disableSettingsField(emailTemplateKey)}
+        <Card
+          title={t('templates_and_reminders')}
+          className="shadow-sm"
+          style={{ borderColor: colors.$24 }}
+          headerStyle={{ borderColor: colors.$20 }}
         >
-          <InputField
-            id="subject"
-            value={templateBody?.subject || ''}
-            onValueChange={(value) =>
-              setTemplateBody(
-                (current) => current && { ...current, subject: value }
-              )
-            }
-            disabled={disableSettingsField(emailTemplateKey)}
-          />
-        </Element>
+          <div className="px-4 sm:px-6 pb-1">
+            <TemplateSelector
+              value={templateId}
+              onChange={(value) => {
+                if (value === templateId) {
+                  return;
+                }
 
-        <Element
-          leftSide={t('body')}
-          disabledLabels={disableSettingsField(emailTemplateKey)}
-        >
-          {canChangeEmailTemplate ? (
-            <MarkdownEditor
-              value={templateBody?.body || ''}
-              onChange={(value) =>
+                setTemplateId(value);
+
+                if (!isCompanySettingsActive) {
+                  setTemplateBody(undefined);
+                  setPreview(undefined);
+                }
+              }}
+              rightSide={
+                !isCompanySettingsActive ? (
+                  <PropertyCheckbox
+                    checked={Boolean(
+                      typeof company?.settings[emailTemplateKey] !== 'undefined'
+                    )}
+                    propertyKey={emailTemplateKey}
+                    labelElement={<SettingsLabel label={t('enabled')} />}
+                    defaultValue={templateId || 'invoice'}
+                    onCheckboxChange={(value) => handleChangingCheckbox(value)}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
+
+          <Element
+            leftSide={t('subject')}
+            disabledLabels={disableSettingsField(emailTemplateKey)}
+          >
+            <InputField
+              id="subject"
+              value={templateBody?.subject || ''}
+              onValueChange={(value) =>
                 setTemplateBody(
-                  (current) => current && { ...current, body: value }
+                  (current) => current && { ...current, subject: value }
                 )
               }
               disabled={disableSettingsField(emailTemplateKey)}
             />
-          ) : (
-            <div className="flex flex-col items-start">
-              <span className="text-sm" style={{ color: colors.$22 }}>
-                {t('email_template_change')}{' '}
-                <strong>
-                  {t('enterprise')}/{t('pro')}
-                </strong>{' '}
-                {t('plan')}.
-              </span>
+          </Element>
 
-              <Button
-                behavior="button"
-                className="mt-2"
-                onClick={() => route('/settings/account_management')}
-              >
-                {t('plan_change')}
-              </Button>
-            </div>
-          )}
-        </Element>
-      </Card>
-
-      {(REMINDERS.includes(templateId) ||
-        templateId === 'reminder_endless' ||
-        templateId === 'quote_reminder1') &&
-        !disableSettingsField(emailTemplateKey) && (
-          <Card className="shadow-sm" style={{ borderColor: colors.$24 }}>
-            {REMINDERS.includes(templateId) ||
-            templateId === 'quote_reminder1' ? (
-              <>
-                <Element leftSide={t('days')}>
-                  <NumberInputField
-                    precision={0}
-                    value={
-                      company?.settings[getNumDaysReminderKey(reminderIndex)] ||
-                      0
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        `settings.${getNumDaysReminderKey(reminderIndex)}`,
-                        parseFloat(value) || 0
-                      )
-                    }
-                    disablePrecision
-                  />
-                </Element>
-
-                <Element leftSide={t('schedule')}>
-                  <SelectField
-                    value={
-                      company?.settings[
-                        getScheduleReminderKey(reminderIndex)
-                      ] || 'disabled'
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        `settings.${getScheduleReminderKey(reminderIndex)}`,
-                        value
-                      )
-                    }
-                    customSelector
-                    dismissable={false}
-                  >
-                    <option value="disabled" defaultChecked>
-                      {t('disabled')}
-                    </option>
-
-                    <option
-                      value={
-                        templateId === 'quote_reminder1'
-                          ? 'after_quote_date'
-                          : 'after_invoice_date'
-                      }
-                    >
-                      {templateId === 'quote_reminder1'
-                        ? t('after_quote_date')
-                        : t('after_invoice_date')}
-                    </option>
-
-                    <option
-                      value={
-                        templateId === 'quote_reminder1'
-                          ? 'before_valid_until_date'
-                          : 'before_due_date'
-                      }
-                    >
-                      {templateId === 'quote_reminder1'
-                        ? t('before_valid_until_date')
-                        : t('before_due_date')}
-                    </option>
-
-                    <option
-                      value={
-                        templateId === 'quote_reminder1'
-                          ? 'after_valid_until_date'
-                          : 'after_due_date'
-                      }
-                    >
-                      {templateId === 'quote_reminder1'
-                        ? t('after_valid_until_date')
-                        : t('after_due_date')}
-                    </option>
-                  </SelectField>
-                </Element>
-
-                <Element leftSide={t('send_email')}>
-                  <Toggle
-                    checked={
-                      Boolean(
-                        company?.settings[getEnableReminderKey(reminderIndex)]
-                      ) || false
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        `settings.${getEnableReminderKey(reminderIndex)}`,
-                        value
-                      )
-                    }
-                  />
-                </Element>
-
-                <Element leftSide={t('late_fee_amount')}>
-                  <NumberInputField
-                    value={
-                      company?.settings[getLateFeeAmountKey(reminderIndex)] || 0
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        `settings.${getLateFeeAmountKey(reminderIndex)}`,
-                        parseFloat(value) || 0
-                      )
-                    }
-                  />
-                </Element>
-
-                <Element leftSide={t('late_fee_percent')}>
-                  <NumberInputField
-                    value={
-                      company?.settings[getLateFeePercentKey(reminderIndex)] ||
-                      0
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        `settings.${getLateFeePercentKey(reminderIndex)}`,
-                        parseFloat(value) || 0
-                      )
-                    }
-                  />
-                </Element>
-              </>
+          <Element
+            leftSide={t('body')}
+            disabledLabels={disableSettingsField(emailTemplateKey)}
+          >
+            {canChangeEmailTemplate ? (
+              <MarkdownEditor
+                value={templateBody?.body || ''}
+                onChange={(value) =>
+                  setTemplateBody(
+                    (current) => current && { ...current, body: value }
+                  )
+                }
+                disabled={disableSettingsField(emailTemplateKey)}
+              />
             ) : (
-              <>
-                <Element leftSide={t('send_email')}>
-                  <Toggle
-                    checked={Boolean(company?.settings.enable_reminder_endless)}
-                    onValueChange={(value) =>
-                      handleChange('settings.enable_reminder_endless', value)
-                    }
-                  />
-                </Element>
+              <div className="flex flex-col items-start">
+                <span className="text-sm" style={{ color: colors.$22 }}>
+                  {t('email_template_change')}{' '}
+                  <strong>
+                    {t('enterprise')}/{t('pro')}
+                  </strong>{' '}
+                  {t('plan')}.
+                </span>
 
-                <Element leftSide={t('frequency')}>
-                  <SelectField
-                    value={
-                      company?.settings.endless_reminder_frequency_id || ''
-                    }
-                    onValueChange={(value) =>
-                      handleChange(
-                        'settings.endless_reminder_frequency_id',
-                        value
-                      )
-                    }
-                    withBlank
-                    customSelector
-                  >
-                    {Object.keys(frequencies).map((frequency, index) => (
-                      <option key={index} value={frequency}>
-                        {t(frequencies[frequency as keyof typeof frequencies])}
+                <Button
+                  behavior="button"
+                  className="mt-2"
+                  onClick={() => route('/settings/account_management')}
+                >
+                  {t('plan_change')}
+                </Button>
+              </div>
+            )}
+          </Element>
+        </Card>
+
+        {(REMINDERS.includes(templateId) ||
+          templateId === 'reminder_endless' ||
+          templateId === 'quote_reminder1') &&
+          !disableSettingsField(emailTemplateKey) && (
+            <Card className="shadow-sm" style={{ borderColor: colors.$24 }}>
+              {REMINDERS.includes(templateId) ||
+              templateId === 'quote_reminder1' ? (
+                <>
+                  <Element leftSide={t('days')}>
+                    <NumberInputField
+                      precision={0}
+                      value={
+                        company?.settings[
+                          getNumDaysReminderKey(reminderIndex)
+                        ] || 0
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          `settings.${getNumDaysReminderKey(reminderIndex)}`,
+                          parseFloat(value) || 0
+                        )
+                      }
+                      disablePrecision
+                    />
+                  </Element>
+
+                  <Element leftSide={t('schedule')}>
+                    <SelectField
+                      value={
+                        company?.settings[
+                          getScheduleReminderKey(reminderIndex)
+                        ] || 'disabled'
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          `settings.${getScheduleReminderKey(reminderIndex)}`,
+                          value
+                        )
+                      }
+                      customSelector
+                      dismissable={false}
+                    >
+                      <option value="disabled" defaultChecked>
+                        {t('disabled')}
                       </option>
-                    ))}
-                  </SelectField>
-                </Element>
-              </>
+
+                      <option
+                        value={
+                          templateId === 'quote_reminder1'
+                            ? 'after_quote_date'
+                            : 'after_invoice_date'
+                        }
+                      >
+                        {templateId === 'quote_reminder1'
+                          ? t('after_quote_date')
+                          : t('after_invoice_date')}
+                      </option>
+
+                      <option
+                        value={
+                          templateId === 'quote_reminder1'
+                            ? 'before_valid_until_date'
+                            : 'before_due_date'
+                        }
+                      >
+                        {templateId === 'quote_reminder1'
+                          ? t('before_valid_until_date')
+                          : t('before_due_date')}
+                      </option>
+
+                      <option
+                        value={
+                          templateId === 'quote_reminder1'
+                            ? 'after_valid_until_date'
+                            : 'after_due_date'
+                        }
+                      >
+                        {templateId === 'quote_reminder1'
+                          ? t('after_valid_until_date')
+                          : t('after_due_date')}
+                      </option>
+                    </SelectField>
+                  </Element>
+
+                  <Element leftSide={t('send_email')}>
+                    <Toggle
+                      checked={
+                        Boolean(
+                          company?.settings[getEnableReminderKey(reminderIndex)]
+                        ) || false
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          `settings.${getEnableReminderKey(reminderIndex)}`,
+                          value
+                        )
+                      }
+                    />
+                  </Element>
+
+                  <Element leftSide={t('late_fee_amount')}>
+                    <NumberInputField
+                      value={
+                        company?.settings[getLateFeeAmountKey(reminderIndex)] ||
+                        0
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          `settings.${getLateFeeAmountKey(reminderIndex)}`,
+                          parseFloat(value) || 0
+                        )
+                      }
+                    />
+                  </Element>
+
+                  <Element leftSide={t('late_fee_percent')}>
+                    <NumberInputField
+                      value={
+                        company?.settings[
+                          getLateFeePercentKey(reminderIndex)
+                        ] || 0
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          `settings.${getLateFeePercentKey(reminderIndex)}`,
+                          parseFloat(value) || 0
+                        )
+                      }
+                    />
+                  </Element>
+                </>
+              ) : (
+                <>
+                  <Element leftSide={t('send_email')}>
+                    <Toggle
+                      checked={Boolean(
+                        company?.settings.enable_reminder_endless
+                      )}
+                      onValueChange={(value) =>
+                        handleChange('settings.enable_reminder_endless', value)
+                      }
+                    />
+                  </Element>
+
+                  <Element leftSide={t('frequency')}>
+                    <SelectField
+                      value={
+                        company?.settings.endless_reminder_frequency_id || ''
+                      }
+                      onValueChange={(value) =>
+                        handleChange(
+                          'settings.endless_reminder_frequency_id',
+                          value
+                        )
+                      }
+                      withBlank
+                      customSelector
+                    >
+                      {Object.keys(frequencies).map((frequency, index) => (
+                        <option key={index} value={frequency}>
+                          {t(
+                            frequencies[frequency as keyof typeof frequencies]
+                          )}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </Element>
+                </>
+              )}
+            </Card>
+          )}
+
+        {preview && (
+          <Card
+            className="scale-y-100 shadow-sm"
+            style={{ borderColor: colors.$24 }}
+            headerStyle={{ borderColor: colors.$20 }}
+            title={preview.subject}
+          >
+            {!isLoadingPdf ? (
+              <iframe
+                srcDoc={generateEmailPreview(preview.body, preview.wrapper)}
+                frameBorder="0"
+                width="100%"
+                height={800}
+                tabIndex={-1}
+                loading="lazy"
+              />
+            ) : (
+              <div
+                className="flex justify-center items-center"
+                style={{ height: 800 }}
+              >
+                <Spinner />
+              </div>
             )}
           </Card>
         )}
 
-      {preview && (
         <Card
-          className="scale-y-100 shadow-sm"
+          title={t('variables')}
+          className="shadow-sm"
           style={{ borderColor: colors.$24 }}
           headerStyle={{ borderColor: colors.$20 }}
-          title={preview.subject}
         >
-          {!isLoadingPdf ? (
-            <iframe
-              srcDoc={generateEmailPreview(preview.body, preview.wrapper)}
-              frameBorder="0"
-              width="100%"
-              height={800}
-              tabIndex={-1}
-              loading="lazy"
-            />
-          ) : (
-            <div
-              className="flex justify-center items-center"
-              style={{ height: 800 }}
-            >
-              <Spinner />
+          <Element leftSide={t('invoice')} className="flex-wrap">
+            <div className="flex flex-wrap">
+              {variables.invoice.map((variable, index) => (
+                <Variable key={index}>{variable}</Variable>
+              ))}
             </div>
-          )}
+          </Element>
+
+          <Element leftSide={t('client')} className="flex-wrap">
+            <div className="flex flex-wrap">
+              {variables.client.map((variable, index) => (
+                <Variable key={index}>{variable}</Variable>
+              ))}
+            </div>
+          </Element>
+
+          <Element leftSide={t('contact')} className="flex-wrap">
+            <div className="flex flex-wrap">
+              {variables.contact.map((variable, index) => (
+                <Variable key={index}>{variable}</Variable>
+              ))}
+            </div>
+          </Element>
+
+          <Element leftSide={t('company')} className="flex-wrap">
+            <div className="flex flex-wrap">
+              {variables.company.map((variable, index) => (
+                <Variable key={index}>{variable}</Variable>
+              ))}
+            </div>
+          </Element>
         </Card>
-      )}
+      </Settings>
 
-      <Card
-        title={t('variables')}
-        className="shadow-sm"
-        style={{ borderColor: colors.$24 }}
-        headerStyle={{ borderColor: colors.$20 }}
-      >
-        <Element leftSide={t('invoice')} className="flex-wrap">
-          <div className="flex flex-wrap">
-            {variables.invoice.map((variable, index) => (
-              <Variable key={index}>{variable}</Variable>
-            ))}
-          </div>
-        </Element>
-
-        <Element leftSide={t('client')} className="flex-wrap">
-          <div className="flex flex-wrap">
-            {variables.client.map((variable, index) => (
-              <Variable key={index}>{variable}</Variable>
-            ))}
-          </div>
-        </Element>
-
-        <Element leftSide={t('contact')} className="flex-wrap">
-          <div className="flex flex-wrap">
-            {variables.contact.map((variable, index) => (
-              <Variable key={index}>{variable}</Variable>
-            ))}
-          </div>
-        </Element>
-
-        <Element leftSide={t('company')} className="flex-wrap">
-          <div className="flex flex-wrap">
-            {variables.company.map((variable, index) => (
-              <Variable key={index}>{variable}</Variable>
-            ))}
-          </div>
-        </Element>
-      </Card>
-    </Settings>
+      <SyncConfirmModal
+        visible={isUpdateRemindersModalOpen}
+        setVisible={setIsUpdateRemindersModalOpen}
+        title={t('reminders')}
+        label={t('update_existing_reminders', {
+          defaultValue: 'Update Existing Reminders',
+        })}
+        helpText={t('update_existing_reminders_help', {
+          defaultValue:
+            'Would you like to update the dates of existing unpaid invoices?',
+        })}
+        onConfirm={(updateReminders) => {
+          handleSave({ updateReminders });
+        }}
+      />
+    </>
   );
 }

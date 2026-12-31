@@ -10,7 +10,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
-import { useAtomValue } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { cloneDeep } from 'lodash';
 import { Dispatch, SetStateAction } from 'react';
 import { useDispatch } from 'react-redux';
@@ -46,7 +46,8 @@ export function useHandleUpdate(params: Params) {
   const companyChanges = useCompanyChanges();
   const { isGroupSettingsActive } = useCurrentSettingsLevel();
 
-  const activeGroupSettings = useAtomValue(activeSettingsAtom);
+  const [activeGroupSettings, setActiveGroupSettings] =
+    useAtom(activeSettingsAtom);
   const invalidateQueryValue = useAtomValue(invalidationQueryAtom);
 
   const settingsConfigurationFallbackValues =
@@ -111,7 +112,7 @@ export function useHandleUpdate(params: Params) {
       setErrors?.(undefined);
       setIsFormBusy?.(true);
 
-      request(
+      return request(
         'PUT',
         endpoint('/api/v1/group_settings/:id', {
           id: id || activeGroupSettings?.id,
@@ -124,6 +125,8 @@ export function useHandleUpdate(params: Params) {
           $refetch(['group_settings']);
 
           if (isGroupSettingsActive) {
+            setActiveGroupSettings(response.data.data);
+
             dispatch(
               updateChanges({
                 object: 'company',

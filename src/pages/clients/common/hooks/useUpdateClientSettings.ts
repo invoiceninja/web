@@ -9,7 +9,7 @@
  */
 
 import { AxiosError } from 'axios';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { cloneDeep } from 'lodash';
 import { useDispatch } from 'react-redux';
 import { activeSettingsAtom } from '$app/common/atoms/settings';
@@ -29,7 +29,7 @@ import { companySettingsErrorsAtom } from '$app/pages/settings/common/atoms';
 export function useUpdateClientSettings() {
   const dispatch = useDispatch();
   const companyChanges = useCompanyChanges();
-  const activeSettings = useAtomValue(activeSettingsAtom);
+  const [activeSettings, setActiveSettingsAtom] = useAtom(activeSettingsAtom);
 
   const setErrors = useSetAtom(companySettingsErrorsAtom);
 
@@ -82,7 +82,7 @@ export function useUpdateClientSettings() {
     toast.processing();
     setErrors(undefined);
 
-    request(
+    return request(
       'PUT',
       endpoint('/api/v1/clients/:id', {
         id: activeSettings?.id,
@@ -93,6 +93,8 @@ export function useUpdateClientSettings() {
         toast.success('updated_settings');
 
         $refetch(['clients']);
+
+        setActiveSettingsAtom(response.data.data);
 
         dispatch(
           updateChanges({
