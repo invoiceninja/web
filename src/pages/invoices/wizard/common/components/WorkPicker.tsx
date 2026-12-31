@@ -65,7 +65,7 @@ export function WorkPicker({
 
     setLoading(true);
 
-    loadWorkRows(source, query, clientId)
+    loadWorkRows(source, query, clientId, currencyId)
       .then((result) => !cancelled && setRows(result))
       .catch(() => !cancelled && setRows([]))
       .finally(() => !cancelled && setLoading(false));
@@ -73,7 +73,7 @@ export function WorkPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, source, query, clientId]);
+  }, [open, source, query, clientId, currencyId]);
 
   const visible = rows.filter((row) => !exclude.includes(row.id));
 
@@ -159,7 +159,7 @@ export function WorkPicker({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {formatMoney(row.amount, undefined, undefined, 2)}
+                {formatMoney(row.amount, undefined, row.currencyId, 2)}
               </span>
             </button>
           ))}

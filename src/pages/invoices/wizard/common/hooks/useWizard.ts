@@ -31,6 +31,7 @@ import { today } from '../helpers/dates';
 import { firstErrorMessage } from '../helpers/first-error';
 import { cloneDeep } from 'lodash';
 import { invoiceAtom } from '$app/pages/invoices/common/atoms';
+import { resolveInvoiceCurrencyId } from '$app/pages/expenses/common/helpers/expense-line-item';
 import { useAtom } from 'jotai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -226,7 +227,7 @@ export function useWizard(existingId?: string): Wizard {
     const adoptClient = (id: string) => {
       return request(
         'GET',
-        endpoint('/api/v1/clients/:id', { id }),
+        endpoint('/api/v1/clients/:id?include=group_settings', { id }),
         {},
         { skipIntercept: true }
       )
@@ -281,7 +282,9 @@ export function useWizard(existingId?: string): Wizard {
     }
 
     const url = existingId
-      ? endpoint('/api/v1/invoices/:id?include=client', { id: existingId })
+      ? endpoint('/api/v1/invoices/:id?include=client.group_settings', {
+          id: existingId,
+        })
       : endpoint('/api/v1/invoices/create');
 
     request('GET', url, {}, { skipIntercept: true })
@@ -507,7 +510,8 @@ export function useWizard(existingId?: string): Wizard {
   const refreshClient = useCallback((next: Client) => setClient(next), []);
 
   const currency = resolveCurrency(
-    client?.settings?.currency_id || company?.settings?.currency_id
+    resolveInvoiceCurrencyId(client, company?.settings?.currency_id) ||
+      company?.settings?.currency_id
   );
 
   const totals = useMemo<Totals>(() => {

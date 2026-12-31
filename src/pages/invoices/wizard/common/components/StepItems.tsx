@@ -33,6 +33,7 @@ import { Button, InputLabel } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import { HiddenResourceTaxesAlert } from '$app/components/HiddenResourceTaxesAlert';
 import { LineItemTagsSelector } from '$app/components/tags/LineItemTagsSelector';
+import { resolveInvoiceCurrencyId } from '$app/pages/expenses/common/helpers/expense-line-item';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
@@ -245,7 +246,10 @@ export function StepItems({ wizard, embedded }: Props) {
   const recipientEmail = contactEmail(emailableContact(wizard.client));
   const totals = wizard.totals;
   const inclusive = Boolean(wizard.invoice?.uses_inclusive_taxes);
-  const invoiceCurrencyId = wizard.client?.settings.currency_id;
+  const invoiceCurrencyId = resolveInvoiceCurrencyId(
+    wizard.client,
+    company?.settings.currency_id
+  );
   const currencyPrecision =
     resolveCurrency(invoiceCurrencyId || company?.settings.currency_id)
       ?.precision ?? 2;

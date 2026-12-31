@@ -26,6 +26,7 @@ import { Task } from '$app/common/interfaces/task';
 import {
   buildExpenseLineItem,
   resolveExpenseBaseAmount,
+  resolveExpenseLineCurrencyId,
 } from '$app/pages/expenses/common/helpers/expense-line-item';
 import { calculateTaskHours } from '$app/pages/projects/common/hooks/useInvoiceProject';
 
@@ -44,6 +45,7 @@ export interface WorkRow {
   tag?: string;
   productTags?: Tag[];
   amount: number;
+  currencyId?: string;
   build: (options?: WorkRowBuildOptions) => InvoiceItem;
 }
 
@@ -72,7 +74,8 @@ export const productToItem = (product: Product): InvoiceItem => {
 export const loadWorkRows = (
   source: WorkSource,
   query: string,
-  clientId: string
+  clientId: string,
+  invoiceCurrencyId?: string
 ): Promise<WorkRow[]> => {
   if (source === 'saved') {
     return request(
@@ -149,7 +152,7 @@ export const loadWorkRows = (
     const expenseRows: WorkRow[] = expenses
       .filter((expense) => !expense.invoice_id && expense.should_be_invoiced)
       .map((expense) => {
-        const amount = resolveExpenseBaseAmount(expense);
+        const amount = resolveExpenseBaseAmount(expense, invoiceCurrencyId);
 
         return {
           id: `expense-${expense.id}`,
@@ -157,6 +160,7 @@ export const loadWorkRows = (
           tag: 'expense',
           detail: expense.date,
           amount,
+          currencyId: resolveExpenseLineCurrencyId(expense, invoiceCurrencyId),
           build: (options) => {
             const lineItem = buildExpenseLineItem({
               expense,
