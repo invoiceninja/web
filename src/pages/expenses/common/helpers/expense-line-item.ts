@@ -21,37 +21,83 @@ import {
   InvoiceItemType,
 } from '$app/common/interfaces/invoice-item';
 
+function isApplicableInvoiceTaxName(name?: string | null): boolean {
+  return (name ?? '').length > 1;
+}
+
+function getExpenseTaxSlots(expense: Expense) {
+  return [
+    {
+      name: expense.tax_name1,
+      rate: expense.tax_rate1,
+      amount: expense.tax_amount1,
+    },
+    {
+      name: expense.tax_name2,
+      rate: expense.tax_rate2,
+      amount: expense.tax_amount2,
+    },
+    {
+      name: expense.tax_name3,
+      rate: expense.tax_rate3,
+      amount: expense.tax_amount3,
+    },
+  ];
+}
+
+function getApplicableInclusiveTaxAmount(expense: Expense): number {
+  return getExpenseTaxSlots(expense).reduce(
+    (sum, slot) =>
+      sum +
+      (isApplicableInvoiceTaxName(slot.name) ? Number(slot.amount || 0) : 0),
+    0
+  );
+}
+
+function computeRateFromTaxAmount(
+  expenseAmount: number,
+  usesInclusiveTaxes: boolean,
+  taxAmount: number,
+  totalTaxAmount: number
+): number {
+  if (!taxAmount) {
+    return 0;
+  }
+
+  const taxableAmount = usesInclusiveTaxes
+    ? expenseAmount - totalTaxAmount
+    : expenseAmount;
+
+  if (
+    !expenseAmount ||
+    Math.abs(taxableAmount) < 1e-10 ||
+    expenseAmount * taxableAmount <= 0
+  ) {
+    return 0;
+  }
+
+  const rate = (taxAmount / taxableAmount) * 100;
+
+  return Math.abs(rate) < 1e-6 ? 0 : roundToPrecision(rate, 6);
+}
+
 export function calculateExpenseTaxRate(
   expense: Expense,
   amount: number,
   defaultRate: number
 ): number {
   if (expense.calculate_tax_by_amount) {
-    const taxAmount = Number(amount || 0);
+    const totalTaxAmount = getExpenseTaxSlots(expense).reduce(
+      (sum, slot) => sum + Number(slot.amount || 0),
+      0
+    );
 
-    if (!taxAmount) {
-      return 0;
-    }
-
-    const totalTaxAmount =
-      Number(expense.tax_amount1 || 0) +
-      Number(expense.tax_amount2 || 0) +
-      Number(expense.tax_amount3 || 0);
-    const taxableAmount = expense.uses_inclusive_taxes
-      ? expense.amount - totalTaxAmount
-      : expense.amount;
-
-    if (
-      !expense.amount ||
-      Math.abs(taxableAmount) < 1e-10 ||
-      expense.amount * taxableAmount <= 0
-    ) {
-      return 0;
-    }
-
-    const rate = (taxAmount / taxableAmount) * 100;
-
-    return Math.abs(rate) < 1e-6 ? 0 : roundToPrecision(rate, 6);
+    return computeRateFromTaxAmount(
+      expense.amount,
+      Boolean(expense.uses_inclusive_taxes),
+      Number(amount || 0),
+      totalTaxAmount
+    );
   }
 
   return defaultRate;
@@ -141,38 +187,44 @@ export function convertExpenseAmountForInvoice(
 
   if (expenseUsesInclusive && !invoiceUsesInclusive) {
     if (expense.calculate_tax_by_amount) {
-      const totalTax =
-        (Number(expense.tax_amount1 || 0) +
-          Number(expense.tax_amount2 || 0) +
-          Number(expense.tax_amount3 || 0)) *
-        scale;
+      const rawApplicableTax = getApplicableInclusiveTaxAmount(expense);
+      const taxableAmount = expense.amount - rawApplicableTax;
 
-      return roundToPrecision(baseAmount - totalTax, precision);
+      if (
+        !rawApplicableTax ||
+        !expense.amount ||
+        Math.abs(taxableAmount) < 1e-10 ||
+        expense.amount * taxableAmount <= 0
+      ) {
+        return baseAmount;
+      }
+
+      return roundToPrecision(baseAmount - rawApplicableTax * scale, precision);
     }
 
-    return InclusiveTax.backout(
-      baseAmount,
-      [expense.tax_rate1 || 0, expense.tax_rate2 || 0, expense.tax_rate3 || 0],
-      precision
-    ).net;
+    const applicableRates = getExpenseTaxSlots(expense).map((slot) =>
+      isApplicableInvoiceTaxName(slot.name) ? slot.rate || 0 : 0
+    );
+
+    return InclusiveTax.backout(baseAmount, applicableRates, precision).net;
   }
 
   if (expense.calculate_tax_by_amount) {
     const totalTax =
-      (Number(expense.tax_amount1 || 0) +
-        Number(expense.tax_amount2 || 0) +
-        Number(expense.tax_amount3 || 0)) *
-      scale;
+      getExpenseTaxSlots(expense).reduce(
+        (sum, slot) => sum + Number(slot.amount || 0),
+        0
+      ) * scale;
 
     return roundToPrecision(baseAmount + totalTax, precision);
   }
 
-  const totalTax = [
-    expense.tax_rate1 || 0,
-    expense.tax_rate2 || 0,
-    expense.tax_rate3 || 0,
-  ].reduce(
-    (sum, rate) => sum + (rate ? percentageOf(baseAmount, rate, precision) : 0),
+  const totalTax = getExpenseTaxSlots(expense).reduce(
+    (sum, slot) =>
+      sum +
+      (slot.name && slot.rate
+        ? percentageOf(baseAmount, slot.rate, precision)
+        : 0),
     0
   );
 
@@ -199,6 +251,34 @@ export function buildExpenseLineItem({
     targetUsesInclusiveTaxes,
     precision
   );
+  const convertingInclusiveToExclusive =
+    Boolean(expense.uses_inclusive_taxes) && !targetUsesInclusiveTaxes;
+  const rawApplicableTax = getApplicableInclusiveTaxAmount(expense);
+
+  const resolveLineTaxRate = (
+    name: string,
+    amount: number,
+    defaultRate: number
+  ): number => {
+    if (convertingInclusiveToExclusive) {
+      if (!isApplicableInvoiceTaxName(name)) {
+        return 0;
+      }
+
+      if (expense.calculate_tax_by_amount) {
+        return computeRateFromTaxAmount(
+          expense.amount,
+          true,
+          Number(amount || 0),
+          rawApplicableTax
+        );
+      }
+
+      return defaultRate;
+    }
+
+    return calculateExpenseTaxRate(expense, amount, defaultRate);
+  };
 
   return {
     ...blankLineItem(),
@@ -210,20 +290,20 @@ export function buildExpenseLineItem({
     line_total: cost,
     expense_id: expense.id,
     tax_name1: expense.tax_name1,
-    tax_rate1: calculateExpenseTaxRate(
-      expense,
+    tax_rate1: resolveLineTaxRate(
+      expense.tax_name1,
       expense.tax_amount1,
       expense.tax_rate1
     ),
     tax_name2: expense.tax_name2,
-    tax_rate2: calculateExpenseTaxRate(
-      expense,
+    tax_rate2: resolveLineTaxRate(
+      expense.tax_name2,
       expense.tax_amount2,
       expense.tax_rate2
     ),
     tax_name3: expense.tax_name3,
-    tax_rate3: calculateExpenseTaxRate(
-      expense,
+    tax_rate3: resolveLineTaxRate(
+      expense.tax_name3,
       expense.tax_amount3,
       expense.tax_rate3
     ),
