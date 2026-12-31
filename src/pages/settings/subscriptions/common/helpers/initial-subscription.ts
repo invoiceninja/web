@@ -12,6 +12,7 @@ import { Frequency } from '$app/common/enums/frequency';
 import { Subscription } from '$app/common/interfaces/subscription';
 
 export const ENDLESS_REMAINING_CYCLES = -1;
+export const DEFAULT_POST_PURCHASE_REST_METHOD = 'post';
 
 export function buildInitialSubscription(data: Subscription): Subscription {
   const remainingCycles =
@@ -27,7 +28,9 @@ export function buildInitialSubscription(data: Subscription): Subscription {
     webhook_configuration: {
       post_purchase_headers: {},
       post_purchase_body: '',
-      post_purchase_rest_method: '',
+      post_purchase_rest_method:
+        data.webhook_configuration?.post_purchase_rest_method ||
+        DEFAULT_POST_PURCHASE_REST_METHOD,
       post_purchase_url: '',
       return_url: '',
     },

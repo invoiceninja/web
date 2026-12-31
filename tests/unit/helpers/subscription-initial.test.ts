@@ -13,6 +13,7 @@ import { Frequency } from '$app/common/enums/frequency';
 import { Subscription } from '$app/common/interfaces/subscription';
 import {
   buildInitialSubscription,
+  DEFAULT_POST_PURCHASE_REST_METHOD,
   ENDLESS_REMAINING_CYCLES,
   parseRemainingCycles,
 } from '$app/pages/settings/subscriptions/common/helpers/initial-subscription';
@@ -61,6 +62,43 @@ describe('buildInitialSubscription', () => {
       buildInitialSubscription(makeSubscription({ remaining_cycles: 12 }))
         .remaining_cycles
     ).toBe(12);
+  });
+
+  it('defaults post_purchase_rest_method to post when missing or empty', () => {
+    expect(
+      buildInitialSubscription(makeSubscription()).webhook_configuration
+        .post_purchase_rest_method
+    ).toBe(DEFAULT_POST_PURCHASE_REST_METHOD);
+
+    expect(
+      buildInitialSubscription(
+        makeSubscription({
+          webhook_configuration: {
+            post_purchase_body: '',
+            post_purchase_headers: {},
+            post_purchase_rest_method: '',
+            post_purchase_url: '',
+            return_url: '',
+          },
+        })
+      ).webhook_configuration.post_purchase_rest_method
+    ).toBe('post');
+  });
+
+  it('preserves post_purchase_rest_method when provided', () => {
+    expect(
+      buildInitialSubscription(
+        makeSubscription({
+          webhook_configuration: {
+            post_purchase_body: '',
+            post_purchase_headers: {},
+            post_purchase_rest_method: 'put',
+            post_purchase_url: '',
+            return_url: '',
+          },
+        })
+      ).webhook_configuration.post_purchase_rest_method
+    ).toBe('put');
   });
 });
 
