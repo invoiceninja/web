@@ -35,18 +35,12 @@ export function CancelInvoiceBulkAction({
   const verifactuEnabled = useCompanyVerifactu();
 
   const handleCancel = () => {
-    // If Verifactu is enabled, show modal to get cancellation reason
-    // Otherwise, cancel directly without modal
-    if (verifactuEnabled) {
-      setIsCancelModalOpen(true);
-    } else {
-      bulk(selectedIds, 'cancel');
-      setSelected([]);
-    }
+    setIsCancelModalOpen(true);
   };
 
-  const handleConfirmCancel = (cancellationReason: string) => {
-    bulk(selectedIds, 'cancel', undefined, { reason: cancellationReason });
+  const handleConfirmCancel = (cancellationReason?: string) => {
+    const reason = cancellationReason?.trim();
+    bulk(selectedIds, 'cancel', undefined, reason ? { reason } : undefined);
     setSelected([]);
     setIsCancelModalOpen(false);
   };
@@ -60,13 +54,12 @@ export function CancelInvoiceBulkAction({
         {t('cancel_invoice')}
       </DropdownElement>
 
-      {verifactuEnabled && (
-        <CancelInvoiceModal
-          visible={isCancelModalOpen}
-          onClose={() => setIsCancelModalOpen(false)}
-          onConfirm={handleConfirmCancel}
-        />
-      )}
+      <CancelInvoiceModal
+        visible={isCancelModalOpen}
+        onClose={() => setIsCancelModalOpen(false)}
+        onConfirm={handleConfirmCancel}
+        requireReason={verifactuEnabled}
+      />
     </>
   );
 }

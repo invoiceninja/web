@@ -26,11 +26,15 @@ export function useCancelInvoiceModal() {
     setPendingInvoiceId(null);
   };
 
-  const confirmCancel = (cancellationReason: string) => {
+  const confirmCancel = (cancellationReason?: string) => {
     if (pendingInvoiceId) {
-      bulk([pendingInvoiceId], 'cancel', undefined, {
-        reason: cancellationReason,
-      });
+      const reason = cancellationReason?.trim();
+      bulk(
+        [pendingInvoiceId],
+        'cancel',
+        undefined,
+        reason ? { reason } : undefined
+      );
       closeModal();
     }
   };

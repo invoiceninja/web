@@ -12,11 +12,11 @@ import { useSetAtom } from 'jotai';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { InvoiceStatus } from '$app/common/enums/invoice-status';
-import { useInvoiceEditorPaths } from '$app/common/hooks/useInvoiceEditor';
 import { permission } from '$app/common/guards/guards/permission';
 import { route } from '$app/common/helpers/route';
 import { useHasPermission } from '$app/common/hooks/permissions/useHasPermission';
 import { useCompanyVerifactu } from '$app/common/hooks/useCompanyVerifactu';
+import { useInvoiceEditorPaths } from '$app/common/hooks/useInvoiceEditor';
 import { useShouldIncludeLocation } from '$app/common/hooks/useShouldIncludeLocation';
 import { DataTable } from '$app/components/DataTable';
 import { DeleteInvoicesConfirmationModal } from '$app/pages/invoices/common/components/DeleteInvoicesConfirmationModal';
@@ -33,7 +33,7 @@ export default function Invoices() {
 
   const hasPermission = useHasPermission();
 
-  const { actions } = useActions();
+  const { actions, modal } = useActions();
   const columns = useInvoiceColumns();
   const filters = useInvoiceFilters();
   const { footerColumns } = useFooterColumns();
@@ -90,6 +90,8 @@ export default function Invoices() {
         selectedInvoiceIds={selectedInvoiceIds}
         setSelectedInvoiceIds={setSelectedInvoiceIds}
       />
+
+      {modal}
     </>
   );
 }
