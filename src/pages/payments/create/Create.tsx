@@ -48,8 +48,18 @@ import { paymentAtom } from '../common/atoms';
 import { useApplyInvoiceTableColumns } from '../common/hooks/useApplyInvoiceTableColumns';
 import { TableTotalFooter } from './components/TableTotalFooter';
 import {
+  type AllocationTracking,
+  applyCreditAmountEdit,
+  applyCreditSelection,
+  applyInvoiceAmountEdit,
+  applyInvoiceSelection,
+  applyPaymentAmountEdit,
   calculateImpliedPaymentAmount,
-  resolveSelectedPaymentInvoices,
+  createAllocationTracking,
+  getDefaultAllocationAmount,
+  preparePaymentForSave,
+  rebalancePaymentCredits,
+  resetAllocationTracking,
 } from './helpers/invoice-selection';
 import { useCreditColumns } from './hooks/useCreditColumns';
 import { useSave } from './hooks/useSave';
@@ -134,15 +144,44 @@ export default function Create() {
 
   const { data: blankPayment } = useBlankPaymentQuery();
 
+  const allocationTrackingRef = useRef<AllocationTracking>(
+    createAllocationTracking(payment?.invoices, payment?.credits)
+  );
+
+  const isApplyCreditFlow = useMemo(
+    () => searchParams.has('credit') || searchParams.get('action') === 'apply',
+    [searchParams]
+  );
+
   const creditColumns = useCreditColumns({
     payment,
-    setPayment,
     errors,
+    onCreditAmountChange: (creditId, nextAmount) =>
+      setPayment(
+        (current) =>
+          current &&
+          applyCreditAmountEdit(
+            current,
+            creditId,
+            nextAmount,
+            allocationTrackingRef.current
+          )
+      ),
   });
   const invoiceColumns = useApplyInvoiceTableColumns({
     payment,
-    setPayment,
     errors,
+    onInvoiceAmountChange: (invoiceId, nextAmount) =>
+      setPayment(
+        (current) =>
+          current &&
+          applyInvoiceAmountEdit(
+            current,
+            invoiceId,
+            nextAmount,
+            allocationTrackingRef.current
+          )
+      ),
   });
 
   useEffect(() => {
@@ -182,40 +221,78 @@ export default function Create() {
     if (searchParams.has('client') && searchParams.has('invoice')) {
       invoiceResolver
         .find(searchParams.get('invoice') as string)
-        .then((invoice) =>
-          setPayment(
-            (current) =>
-              current && {
-                ...current,
-                invoices: [
-                  {
-                    _id: v4(),
-                    invoice_id: invoice.id,
-                    amount:
-                      invoice.balance > 0 ? invoice.balance : invoice.amount,
-                  },
-                ],
-              }
-          )
-        );
+        .then((invoice) => {
+          const defaultAmount = getDefaultAllocationAmount(invoice);
+          allocationTrackingRef.current.invoiceDefaults.set(
+            invoice.id,
+            defaultAmount
+          );
+
+          setPayment((current) => {
+            if (!current) {
+              return current;
+            }
+
+            const nextInvoices = [
+              {
+                _id: v4(),
+                invoice_id: invoice.id,
+                amount: defaultAmount,
+              },
+            ];
+
+            return {
+              ...current,
+              invoices: nextInvoices,
+              credits: rebalancePaymentCredits({
+                credits: current.credits,
+                selectedInvoices: nextInvoices,
+                paymentAmount: current.amount,
+                creditDefaultAmounts:
+                  allocationTrackingRef.current.creditDefaults,
+                manualCreditIds: allocationTrackingRef.current.manualCreditIds,
+              }),
+            };
+          });
+        });
     }
 
     if (searchParams.has('client') && searchParams.has('credit')) {
-      creditResolver.find(searchParams.get('credit') as string).then((credit) =>
-        setPayment(
-          (current) =>
-            current && {
-              ...current,
+      creditResolver
+        .find(searchParams.get('credit') as string)
+        .then((credit) => {
+          const defaultAmount = getDefaultAllocationAmount(credit);
+          allocationTrackingRef.current.creditDefaults.set(
+            credit.id,
+            defaultAmount
+          );
+
+          setPayment((current) => {
+            if (!current) {
+              return current;
+            }
+
+            const nextCredits = rebalancePaymentCredits({
               credits: [
                 {
                   _id: v4(),
                   credit_id: credit.id,
-                  amount: credit.balance > 0 ? credit.balance : credit.amount,
+                  amount: defaultAmount,
                 },
               ],
-            }
-        )
-      );
+              selectedInvoices: current.invoices,
+              paymentAmount: current.amount,
+              creditDefaultAmounts:
+                allocationTrackingRef.current.creditDefaults,
+              manualCreditIds: allocationTrackingRef.current.manualCreditIds,
+            });
+
+            return {
+              ...current,
+              credits: nextCredits,
+            };
+          });
+        });
     }
 
     if (searchParams.has('type')) {
@@ -303,6 +380,7 @@ export default function Create() {
         credits: '',
       });
 
+      resetAllocationTracking(allocationTrackingRef.current);
       setPayment(undefined);
     };
   }, []);
@@ -318,11 +396,6 @@ export default function Create() {
   };
 
   const onSubmit = useSave({ setErrors, setIsFormBusy, isFormBusy });
-
-  const isApplyCreditFlow = useMemo(
-    () => searchParams.has('credit') || searchParams.get('action') === 'apply',
-    [searchParams]
-  );
 
   const isPrefilledFlow = useMemo(() => {
     const action = searchParams.get('action');
@@ -354,7 +427,13 @@ export default function Create() {
     <Default
       title={documentTitle}
       breadcrumbs={pages}
-      onSaveClick={() => onSubmit(payment as unknown as Payment, sendEmail)}
+      onSaveClick={() =>
+        payment &&
+        onSubmit(
+          preparePaymentForSave(payment) as unknown as Payment,
+          sendEmail
+        )
+      }
       disableSaveButton={!payment || isFormBusy}
       aboveMainContainer={
         Boolean(payment && payment.amount < 0) && (
@@ -383,6 +462,7 @@ export default function Create() {
                 hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([]);
                 setPreSelectedCreditIds([]);
+                resetAllocationTracking(allocationTrackingRef.current);
 
                 setTimeout(() => {
                   handleChange('client_id', client?.id as string);
@@ -399,6 +479,7 @@ export default function Create() {
                 hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([]);
                 setPreSelectedCreditIds([]);
+                resetAllocationTracking(allocationTrackingRef.current);
                 handleChange('client_id', '');
                 handleChange('currency_id', '');
                 handleChange('invoices', []);
@@ -443,6 +524,13 @@ export default function Create() {
                 hasCreditTableSelection.current = false;
                 setPreSelectedInvoiceIds([invoice.id]);
                 setPreSelectedCreditIds([]);
+                resetAllocationTracking(allocationTrackingRef.current);
+
+                const defaultAmount = getDefaultAllocationAmount(invoice);
+                allocationTrackingRef.current.invoiceDefaults.set(
+                  invoice.id,
+                  defaultAmount
+                );
 
                 setTimeout(() => {
                   handleChange('client_id', invoice.client_id);
@@ -455,15 +543,27 @@ export default function Create() {
                     {
                       _id: v4(),
                       invoice_id: invoice.id,
-                      amount:
-                        invoice.balance > 0 ? invoice.balance : invoice.amount,
+                      amount: defaultAmount,
                     },
                   ]);
                 }, 25);
               }}
               onClearButtonClick={() => {
                 setPreSelectedInvoiceIds([]);
-                handleChange('invoices', []);
+                allocationTrackingRef.current.invoiceDefaults.clear();
+                setPayment(
+                  (current) =>
+                    current &&
+                    applyInvoiceSelection(
+                      current,
+                      [],
+                      allocationTrackingRef.current,
+                      {
+                        capToCredits: isApplyCreditFlow,
+                        createId: v4,
+                      }
+                    )
+                );
               }}
               clearButton={Boolean(preSelectedInvoiceIds.length)}
             />
@@ -487,12 +587,22 @@ export default function Create() {
                     )
                   : undefined
               }
-              onValueChange={(value) =>
-                handleChange(
-                  'amount',
-                  isNaN(parseFloat(value)) ? 0 : parseFloat(value)
-                )
-              }
+              onValueChange={(value) => {
+                const nextAmount = isNaN(parseFloat(value))
+                  ? 0
+                  : parseFloat(value);
+
+                setPayment(
+                  (current) =>
+                    current &&
+                    applyPaymentAmountEdit(
+                      current,
+                      nextAmount,
+                      allocationTrackingRef.current,
+                      { capToCredits: isApplyCreditFlow }
+                    )
+                );
+              }}
               errorMessage={errors?.errors.amount}
               changeOverride
             />
@@ -510,35 +620,27 @@ export default function Create() {
                 onSelectedResourcesChange={(selectedResources) => {
                   if (selectedResources.length > 0) {
                     hasInvoiceTableSelection.current = true;
-
-                    setPayment((current) => {
-                      if (!current) {
-                        return current;
-                      }
-
-                      return {
-                        ...current,
-                        invoices: resolveSelectedPaymentInvoices({
-                          selectedResources,
-                          existingInvoices: current.invoices,
-                          selectedCredits: current.credits,
-                          paymentAmount: current.amount,
-                          capToCredits: isApplyCreditFlow,
-                          createId: v4,
-                        }),
-                      };
-                    });
                   } else {
                     if (hasInvoiceTableSelection.current) {
                       setPreSelectedInvoiceIds([]);
                     }
 
                     hasInvoiceTableSelection.current = false;
-
-                    setPayment(
-                      (current) => current && { ...current, invoices: [] }
-                    );
                   }
+
+                  setPayment(
+                    (current) =>
+                      current &&
+                      applyInvoiceSelection(
+                        current,
+                        selectedResources,
+                        allocationTrackingRef.current,
+                        {
+                          capToCredits: isApplyCreditFlow,
+                          createId: v4,
+                        }
+                      )
+                  );
                 }}
                 withoutPagination
                 withoutStatusFilter
@@ -584,40 +686,35 @@ export default function Create() {
                   if (selectedResources.length > 0) {
                     hasCreditTableSelection.current = true;
 
-                    setPayment((current) => {
-                      if (!current) {
-                        return current;
-                      }
-
-                      const newCredits: PaymentCredit[] = selectedResources.map(
-                        (resource: Credit) => {
-                          const existingCredit = current.credits.find(
-                            (pCredit) => pCredit.credit_id === resource.id
-                          );
-
-                          if (existingCredit) {
-                            return existingCredit;
+                    setPayment(
+                      (current) =>
+                        current &&
+                        applyCreditSelection(
+                          current,
+                          selectedResources,
+                          allocationTrackingRef.current,
+                          {
+                            capToCredits: isApplyCreditFlow,
+                            createId: v4,
                           }
-
-                          return {
-                            _id: v4(),
-                            amount:
-                              resource.balance > 0
-                                ? resource.balance
-                                : resource.amount,
-                            credit_id: resource.id,
-                          };
-                        }
-                      );
-
-                      return { ...current, credits: newCredits };
-                    });
+                        )
+                    );
                   } else if (hasCreditTableSelection.current) {
                     setPreSelectedCreditIds([]);
                     hasCreditTableSelection.current = false;
 
                     setPayment(
-                      (current) => current && { ...current, credits: [] }
+                      (current) =>
+                        current &&
+                        applyCreditSelection(
+                          current,
+                          [],
+                          allocationTrackingRef.current,
+                          {
+                            capToCredits: isApplyCreditFlow,
+                            createId: v4,
+                          }
+                        )
                     );
                   }
                 }}

@@ -8,8 +8,6 @@
  * @license https://www.elastic.co/licensing/elastic-license
  */
 
-import { cloneDeep, set } from 'lodash';
-import { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { date } from '$app/common/helpers';
 import { route } from '$app/common/helpers/route';
@@ -27,14 +25,14 @@ import { PaymentOnCreation } from '../Create';
 
 interface UseCreditColumnsProps {
   payment: PaymentOnCreation | undefined;
-  setPayment: Dispatch<SetStateAction<PaymentOnCreation | undefined>>;
   errors: ValidationBag | undefined;
+  onCreditAmountChange: (creditId: string, amount: number) => void;
 }
 
 export function useCreditColumns({
   payment,
-  setPayment,
   errors,
+  onCreditAmountChange,
 }: UseCreditColumnsProps): DataTableColumns<Credit> {
   const creditColumns = useAllCreditColumns();
   type CreditColumns = (typeof creditColumns)[number];
@@ -95,21 +93,11 @@ export function useCreditColumns({
             onValueChange={(value) => {
               if (creditIndex === -1) return;
 
-              setPayment((current) => {
-                if (current) {
-                  const updatedPayment = cloneDeep(current);
+              const nextAmount = isNaN(parseFloat(value))
+                ? 0
+                : parseFloat(value);
 
-                  set(
-                    updatedPayment,
-                    `credits.${creditIndex}.amount`,
-                    isNaN(parseFloat(value)) ? 0 : parseFloat(value)
-                  );
-
-                  return updatedPayment;
-                }
-
-                return current;
-              });
+              onCreditAmountChange(credit.id, nextAmount);
             }}
             disabled={creditIndex === -1}
             errorMessage={[
