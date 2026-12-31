@@ -38,6 +38,7 @@ import { invoiceAtom } from '$app/pages/invoices/common/atoms';
 import {
   buildExpenseLineItem,
   resolveExpenseLineCurrencyId,
+  resolveInvoiceCurrencyId,
 } from '../helpers/expense-line-item';
 
 interface Props {
@@ -85,7 +86,10 @@ export function AddToInvoiceAction(props: Props) {
   };
 
   const handleAddToInvoice = (invoice: Invoice) => {
-    const invoiceCurrencyId = invoice.client?.settings.currency_id;
+    const invoiceCurrencyId = resolveInvoiceCurrencyId(
+      invoice.client,
+      company?.settings.currency_id
+    );
     const targetUsesInclusiveTaxes = Boolean(invoice.uses_inclusive_taxes);
 
     setInvoice(
@@ -130,19 +134,19 @@ export function AddToInvoiceAction(props: Props) {
         .fetchQuery({
           queryKey: [
             '/api/v1/invoices',
-            `include=client&status_id=1,2,3&is_deleted=true&filter_deleted_clients=true&client_id=${expenses[0]?.client_id}`,
+            `include=client.group_settings&status=active&status_id=1,2,3&filter_deleted_clients=true&client_id=${expenses[0]?.client_id}`,
           ],
 
           queryFn: () =>
             request(
               'GET',
               endpoint(
-                '/api/v1/invoices?include=client.group_settings&status_id=1,2,3&is_deleted=true&filter_deleted_clients=true&client_id=:clientId',
+                '/api/v1/invoices?include=client.group_settings&status=active&status_id=1,2,3&filter_deleted_clients=true&client_id=:clientId',
                 { clientId: expenses[0]?.client_id || '' }
               )
             ),
 
-          staleTime: Infinity,
+          staleTime: 0,
         })
         .then((response: GenericSingleResourceResponse<Invoice[]>) => {
           if (hasPermission('edit_invoice')) {
@@ -183,7 +187,10 @@ export function AddToInvoiceAction(props: Props) {
                   {formatMoney(
                     invoice.amount,
                     invoice.client?.country_id,
-                    invoice.client?.settings.currency_id
+                    resolveInvoiceCurrencyId(
+                      invoice.client,
+                      company?.settings.currency_id
+                    )
                   )}
                 </p>
               </Div>
