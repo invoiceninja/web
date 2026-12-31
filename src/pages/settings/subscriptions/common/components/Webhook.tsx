@@ -92,8 +92,8 @@ export function Webhook(props: SubscriptionProps) {
             errors?.errors['webhook_configuration.post_purchase_rest_method']
           }
           customSelector
+          dismissable={false}
         >
-          <option defaultChecked value=""></option>
           <option value="post">{t('post')}</option>
           <option value="put">{t('put')}</option>
         </SelectField>

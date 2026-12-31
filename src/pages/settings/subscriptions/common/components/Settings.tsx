@@ -18,6 +18,10 @@ import { InputField, SelectField } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import Toggle from '$app/components/forms/Toggle';
 import { Inline } from '$app/components/Inline';
+import {
+  ENDLESS_REMAINING_CYCLES,
+  parseRemainingCycles,
+} from '../helpers/initial-subscription';
 import { SubscriptionProps } from './Overview';
 
 export function Settings(props: SubscriptionProps) {
@@ -57,10 +61,15 @@ export function Settings(props: SubscriptionProps) {
 
       <Element leftSide={t('remaining_cycles')}>
         <SelectField
-          value={subscription?.remaining_cycles.toString()}
-          onValueChange={(value) => handleChange('remaining_cycles', value)}
+          value={(
+            subscription?.remaining_cycles ?? ENDLESS_REMAINING_CYCLES
+          ).toString()}
+          onValueChange={(value) =>
+            handleChange('remaining_cycles', parseRemainingCycles(value))
+          }
           errorMessage={errors?.errors.remaining_cycles}
           customSelector
+          dismissable={false}
         >
           <option value="-1">{t('endless')}</option>
           {[...Array(37).keys()].map((number, index) => (

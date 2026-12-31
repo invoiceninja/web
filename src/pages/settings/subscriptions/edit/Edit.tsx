@@ -33,6 +33,7 @@ import { Overview } from '../common/components/Overview';
 import { Settings as SubscriptionSettings } from '../common/components/Settings';
 import { Steps } from '../common/components/Steps';
 import { Webhook } from '../common/components/Webhook';
+import { DEFAULT_POST_PURCHASE_REST_METHOD } from '../common/helpers/initial-subscription';
 import { useActions } from '../common/hooks/useActions';
 import { useHandleChange } from '../common/hooks/useHandleChange';
 
@@ -89,7 +90,8 @@ export function Edit() {
             ? {}
             : post_purchase_headers,
           post_purchase_body: post_purchase_body || '',
-          post_purchase_rest_method: post_purchase_rest_method || '',
+          post_purchase_rest_method:
+            post_purchase_rest_method || DEFAULT_POST_PURCHASE_REST_METHOD,
           post_purchase_url: post_purchase_url || '',
           return_url: return_url || '',
         },
