@@ -45,31 +45,45 @@ export interface WorkRow {
   build: (options?: WorkRowBuildOptions) => InvoiceItem;
 }
 
-const DEFAULT_PRODUCT_COMPANY_SETTINGS: ProductLineItemCompanySettings = {
-  fill_products: true,
-  enable_product_quantity: true,
-  default_quantity: false,
-  convert_products: false,
-};
-
 export const productToItem = (
   product: Product,
   options?: WorkRowBuildOptions
 ): InvoiceItem => {
+  return applyProductToWizardItem(
+    {
+      ...blankLineItem(),
+      type_id: InvoiceItemType.Product,
+      quantity: 1,
+    },
+    product,
+    options
+  );
+};
+
+export const applyProductToWizardItem = (
+  item: InvoiceItem,
+  product: Product,
+  options?: WorkRowBuildOptions
+): InvoiceItem => {
+  const isTask = item.type_id === InvoiceItemType.Task;
+  // ItemDescriptionField uses the description input as the product search
+  // box, so item.notes holds the typed search query when a product is picked.
+  // Clear it first so search fragments never become the line description.
   const lineItem: InvoiceItem = {
-    ...blankLineItem(),
-    type_id: InvoiceItemType.Product,
-    quantity: 1,
+    ...item,
+    notes: '',
+    ...(isTask ? {} : { type_id: InvoiceItemType.Product }),
   };
 
   return applyProductToLineItem({
     lineItem,
     product,
-    company: options?.company ?? DEFAULT_PRODUCT_COMPANY_SETTINGS,
+    company: options?.company,
     clientCurrencyId: options?.clientCurrencyId,
     resolveCurrency: options?.resolveCurrency,
     relationType: 'client_id',
-    type: 'product',
+    type: isTask ? 'task' : 'product',
+    preserveBilling: isTask,
     fallbackNotesToProductKey: true,
   });
 };

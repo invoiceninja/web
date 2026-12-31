@@ -33,11 +33,15 @@ import { Button, InputLabel } from '$app/components/forms';
 import { NumberInputField } from '$app/components/forms/NumberInputField';
 import { HiddenResourceTaxesAlert } from '$app/components/HiddenResourceTaxesAlert';
 import { LineItemTagsSelector } from '$app/components/tags/LineItemTagsSelector';
-import { applyProductToLineItem } from '$app/pages/invoices/common/helpers/apply-product-to-line-item';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
-import { loadWorkRows, WorkRow, WorkSource } from '../helpers/work-rows';
+import {
+  applyProductToWizardItem,
+  loadWorkRows,
+  WorkRow,
+  WorkSource,
+} from '../helpers/work-rows';
 import { Wizard } from '../hooks/useWizard';
 import { ClientContactModal } from './ClientContactModal';
 import { ItemDescriptionField } from './ItemDescriptionField';
@@ -155,17 +159,10 @@ export function StepItems({ wizard, embedded }: Props) {
       ensureTaxSlot();
     }
 
-    const item = items[index];
-    const isTask = item.type_id === InvoiceItemType.Task;
-    const updated = applyProductToLineItem({
-      lineItem: isTask ? item : { ...item, type_id: InvoiceItemType.Product },
-      product,
+    const updated = applyProductToWizardItem(items[index], product, {
       company,
       clientCurrencyId: wizard.client?.settings.currency_id,
       resolveCurrency,
-      relationType: 'client_id',
-      type: isTask ? 'task' : 'product',
-      fallbackNotesToProductKey: true,
     });
 
     update(index, updated);

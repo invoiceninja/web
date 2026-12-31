@@ -35,9 +35,21 @@ export interface ApplyProductToLineItemParams {
   resolveCurrency?: CurrencyRateResolver;
   relationType?: 'client_id' | 'vendor_id';
   type?: 'product' | 'task';
+  preserveBilling?: boolean;
   withOptionalLines?: boolean;
   fallbackNotesToProductKey?: boolean;
   disableQuickbooksIntegration?: boolean;
+}
+
+export function isBlankManualTaskLine(lineItem: InvoiceItem): boolean {
+  return (
+    !lineItem.task_id &&
+    !lineItem.notes &&
+    !lineItem.product_key &&
+    !lineItem.tags &&
+    !lineItem.cost &&
+    lineItem.quantity === 1
+  );
 }
 
 export function applyProductToLineItem({
@@ -48,6 +60,7 @@ export function applyProductToLineItem({
   resolveCurrency,
   relationType = 'client_id',
   type = 'product',
+  preserveBilling = false,
   withOptionalLines = false,
   fallbackNotesToProductKey = false,
   disableQuickbooksIntegration = import.meta.env
@@ -62,13 +75,17 @@ export function applyProductToLineItem({
       ? product.cost
       : product.price || 0;
 
-  // Task lines are additive only: they carry logged hours, rate and manual
-  // entries, so a service fills only what is still empty. Product lines take
-  // the selected product's values, replacing the previous product's.
+  // Task lines own their logged hours, rate, and tags (including valid 0
+  // values), so selecting a service never overwrites quantity or tags and
+  // fills remaining metadata additively. A brand-new blank manual task row
+  // still fills its initial rate unless preserveBilling is set. Product lines
+  // take the selected product's values, replacing the previous product's.
   const additive = type === 'task';
   const shouldFill = (populated: boolean) => !additive || !populated;
+  const shouldFillCost =
+    !additive || (!preserveBilling && isBlankManualTaskLine(lineItem));
 
-  if (company?.fill_products && shouldFill(Boolean(next.quantity))) {
+  if (company?.fill_products && !additive) {
     if (!company.enable_product_quantity) {
       next.quantity = 1;
     } else {
@@ -76,7 +93,7 @@ export function applyProductToLineItem({
     }
   }
 
-  if (company?.fill_products && shouldFill(Boolean(next.cost))) {
+  if (company?.fill_products && shouldFillCost) {
     const companyCurrencyId = company.settings?.currency_id;
 
     if (
@@ -88,15 +105,16 @@ export function applyProductToLineItem({
     ) {
       const clientCurrency = resolveCurrency(clientCurrencyId);
       const companyCurrency = resolveCurrency(companyCurrencyId);
+      const clientRate = Number(clientCurrency?.exchange_rate);
+      const companyRate = Number(companyCurrency?.exchange_rate);
 
       if (
-        clientCurrency &&
-        companyCurrency &&
-        companyCurrency.exchange_rate > 0
+        Number.isFinite(clientRate) &&
+        clientRate > 0 &&
+        Number.isFinite(companyRate) &&
+        companyRate > 0
       ) {
-        next.cost =
-          currentPrice *
-          (clientCurrency.exchange_rate / companyCurrency.exchange_rate);
+        next.cost = currentPrice * (clientRate / companyRate);
       } else {
         next.cost = currentPrice;
       }

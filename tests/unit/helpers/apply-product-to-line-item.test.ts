@@ -15,7 +15,10 @@ import {
 } from '$app/common/interfaces/invoice-item';
 import { Product } from '$app/common/interfaces/product';
 import { applyProductToLineItem } from '$app/pages/invoices/common/helpers/apply-product-to-line-item';
-import { productToItem } from '$app/pages/invoices/wizard/common/helpers/work-rows';
+import {
+  applyProductToWizardItem,
+  productToItem,
+} from '$app/pages/invoices/wizard/common/helpers/work-rows';
 
 const baseProduct: Product = {
   id: 'prod-1',
@@ -70,6 +73,8 @@ const currencyRates: Record<string, { exchange_rate: number }> = {
   '1': { exchange_rate: 1 },
   '2': { exchange_rate: 0.9 },
   '3': { exchange_rate: 0 },
+  '4': { exchange_rate: -0.5 },
+  '5': { exchange_rate: Number.NaN },
 };
 
 describe('applyProductToLineItem', () => {
@@ -228,6 +233,24 @@ describe('applyProductToLineItem', () => {
     expect(missingCurrency.cost).toBe(100);
   });
 
+  it('falls back to unconverted price when client exchange rate is zero, negative, or NaN', () => {
+    for (const clientCurrencyId of ['3', '4', '5']) {
+      const result = applyProductToLineItem({
+        lineItem: blankItem(),
+        product: baseProduct,
+        company: {
+          fill_products: true,
+          convert_products: true,
+          settings: { currency_id: '1' },
+        },
+        clientCurrencyId,
+        resolveCurrency: (id) => currencyRates[String(id)],
+      });
+
+      expect(result.cost).toBe(100);
+    }
+  });
+
   it('handles fallbackNotesToProductKey option', () => {
     const productWithoutNotes = { ...baseProduct, notes: '' };
     const withFallback = applyProductToLineItem({
@@ -284,6 +307,288 @@ describe('applyProductToLineItem', () => {
       product_cost: 55,
     });
     expect(result.tags).toBe(existingTags);
+  });
+
+  it('preserves zero hours and zero rates on task lines', () => {
+    const zeroHours = applyProductToLineItem({
+      lineItem: blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 0,
+        cost: 80,
+      }),
+      product: baseProduct,
+      company: {
+        fill_products: true,
+        enable_product_quantity: true,
+        default_quantity: false,
+      },
+      type: 'task',
+    });
+
+    const zeroRate = applyProductToLineItem({
+      lineItem: blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 3,
+        cost: 0,
+      }),
+      product: baseProduct,
+      company: {
+        fill_products: true,
+        enable_product_quantity: true,
+        default_quantity: false,
+      },
+      type: 'task',
+    });
+
+    const bothZero = applyProductToLineItem({
+      lineItem: blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 0,
+        cost: 0,
+      }),
+      product: baseProduct,
+      company: {
+        fill_products: true,
+        enable_product_quantity: true,
+        default_quantity: false,
+      },
+      type: 'task',
+    });
+
+    expect(zeroHours).toMatchObject({ quantity: 0, cost: 80 });
+    expect(zeroRate).toMatchObject({ quantity: 3, cost: 0 });
+    expect(bothZero).toMatchObject({ quantity: 0, cost: 0 });
+  });
+
+  it('fills cost on a blank manual task row unless preserveBilling is set or metadata exists', () => {
+    const company = {
+      fill_products: true,
+      enable_product_quantity: true,
+      default_quantity: false,
+      convert_products: true,
+      settings: { currency_id: '1' },
+    };
+
+    const blankTask = applyProductToLineItem({
+      lineItem: blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+      }),
+      product: baseProduct,
+      company,
+      clientCurrencyId: '2',
+      resolveCurrency: (id) => currencyRates[String(id)],
+      type: 'task',
+    });
+
+    expect(blankTask).toMatchObject({
+      product_key: 'pro_plan',
+      quantity: 1,
+      cost: 90,
+      notes: 'Pro subscription',
+    });
+
+    const preserved = applyProductToLineItem({
+      lineItem: blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+      }),
+      product: baseProduct,
+      company,
+      clientCurrencyId: '2',
+      resolveCurrency: (id) => currencyRates[String(id)],
+      type: 'task',
+      preserveBilling: true,
+    });
+
+    expect(preserved).toMatchObject({ quantity: 1, cost: 0 });
+
+    const withExistingMetadata = [
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        task_id: 't-1',
+      }),
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        notes: 'Logged work',
+      }),
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        product_key: 'old_key',
+      }),
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        quantity: 1,
+        cost: 0,
+        tags: 'Task',
+      }),
+      blankItem({ type_id: InvoiceItemType.Task, quantity: 2, cost: 0 }),
+    ];
+
+    for (const item of withExistingMetadata) {
+      const result = applyProductToLineItem({
+        lineItem: item,
+        product: baseProduct,
+        company,
+        clientCurrencyId: '2',
+        resolveCurrency: (id) => currencyRates[String(id)],
+        type: 'task',
+      });
+
+      expect(result.cost).toBe(0);
+    }
+  });
+});
+
+describe('applyProductToWizardItem (guided invoice editor)', () => {
+  it('clears search text on task rows and preserves zero hours, zero rate, and tags', () => {
+    const zeroHours = applyProductToWizardItem(
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        notes: 'con',
+        quantity: 0,
+        cost: 80,
+        tags: 'TaskTag',
+      }),
+      baseProduct,
+      {
+        company: {
+          fill_products: true,
+          enable_product_quantity: true,
+          default_quantity: false,
+        },
+      }
+    );
+
+    const zeroRate = applyProductToWizardItem(
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        notes: 'con',
+        quantity: 3,
+        cost: 0,
+        tags: '',
+      }),
+      { ...baseProduct, notes: '' },
+      {
+        company: {
+          fill_products: false,
+          enable_product_quantity: true,
+          default_quantity: false,
+        },
+      }
+    );
+
+    expect(zeroHours).toMatchObject({
+      type_id: InvoiceItemType.Task,
+      product_key: 'pro_plan',
+      notes: 'Pro subscription',
+      quantity: 0,
+      cost: 80,
+      tags: 'TaskTag',
+    });
+
+    expect(zeroRate).toMatchObject({
+      type_id: InvoiceItemType.Task,
+      product_key: 'pro_plan',
+      notes: 'pro_plan',
+      quantity: 3,
+      cost: 0,
+      tags: '',
+    });
+  });
+
+  it('preserves zero rate on a guided task row with quantity 1 and no task_id', () => {
+    const result = applyProductToWizardItem(
+      blankItem({
+        type_id: InvoiceItemType.Task,
+        notes: 'con',
+        quantity: 1,
+        cost: 0,
+      }),
+      baseProduct,
+      {
+        company: {
+          fill_products: true,
+          enable_product_quantity: true,
+          default_quantity: false,
+        },
+      }
+    );
+
+    expect(result).toMatchObject({
+      type_id: InvoiceItemType.Task,
+      product_key: 'pro_plan',
+      notes: 'Pro subscription',
+      quantity: 1,
+      cost: 0,
+    });
+  });
+
+  it('clears search text on product rows when fill_products is disabled', () => {
+    const result = applyProductToWizardItem(
+      blankItem({
+        notes: 'con',
+        quantity: 2,
+        cost: 50,
+      }),
+      baseProduct,
+      {
+        company: {
+          fill_products: false,
+          enable_product_quantity: true,
+          default_quantity: false,
+        },
+      }
+    );
+
+    expect(result).toMatchObject({
+      type_id: InvoiceItemType.Product,
+      product_key: 'pro_plan',
+      notes: '',
+      quantity: 2,
+      cost: 50,
+      product_cost: 40,
+      custom_value1: 'cv1',
+      custom_value2: 'cv2',
+      custom_value3: 'cv3',
+      custom_value4: 'cv4',
+      tax_name1: 'VAT',
+      tax_rate1: 20,
+    });
+  });
+
+  it('replaces search text with product notes and fills price/quantity when fill_products is enabled', () => {
+    const result = applyProductToWizardItem(
+      blankItem({
+        notes: 'con',
+        quantity: 1,
+        cost: 0,
+      }),
+      baseProduct,
+      {
+        company: {
+          fill_products: true,
+          enable_product_quantity: true,
+          default_quantity: false,
+        },
+      }
+    );
+
+    expect(result).toMatchObject({
+      type_id: InvoiceItemType.Product,
+      product_key: 'pro_plan',
+      notes: 'Pro subscription',
+      quantity: 3,
+      cost: 100,
+    });
   });
 });
 

@@ -17,7 +17,10 @@ import {
   ProductTableResource,
   RelationType,
 } from '../components/ProductsTable';
-import { applyProductToLineItem } from '../helpers/apply-product-to-line-item';
+import {
+  applyProductToLineItem,
+  isBlankManualTaskLine,
+} from '../helpers/apply-product-to-line-item';
 
 interface Props {
   relationType: RelationType;
@@ -42,20 +45,20 @@ export function useHandleProductChange(props: Props) {
   ) => {
     const lineItem = { ...resource.line_items[index] };
 
-    lineItem.product_key = product?.product_key || product_key;
-
     if (!product) {
       // When we deal with inline product key
       // keep everything but the name.
+      lineItem.product_key = product_key;
 
       return props.onChange(index, lineItem);
     }
 
     const additive = props.type === 'task';
+    const shouldFillCost = !additive || isBlankManualTaskLine(lineItem);
     const shouldResolveClient =
       company.fill_products &&
       company.convert_products &&
-      (!additive || !lineItem.cost) &&
+      shouldFillCost &&
       Boolean(resource.client_id);
 
     let clientCurrencyId: string | undefined;
@@ -81,6 +84,7 @@ export function useHandleProductChange(props: Props) {
       type: props.type,
       withOptionalLines: props.withOptionalLines,
     });
+    updatedLineItem.product_key = updatedLineItem.product_key || product_key;
 
     return props.onChange(index, updatedLineItem);
   };
