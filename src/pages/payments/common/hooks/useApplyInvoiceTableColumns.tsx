@@ -9,15 +9,13 @@
  */
 
 import { FormikProps } from 'formik';
-import { cloneDeep, set } from 'lodash';
-import { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { date } from '$app/common/helpers';
-import { useInvoiceEditorPaths } from '$app/common/hooks/useInvoiceEditor';
 import { route } from '$app/common/helpers/route';
 import { useFormatMoney } from '$app/common/hooks/money/useFormatMoney';
 import { useCurrentCompanyDateFormats } from '$app/common/hooks/useCurrentCompanyDateFormats';
 import { useDisableNavigation } from '$app/common/hooks/useDisableNavigation';
+import { useInvoiceEditorPaths } from '$app/common/hooks/useInvoiceEditor';
 import { Invoice } from '$app/common/interfaces/invoice';
 import { ValidationBag } from '$app/common/interfaces/validation-bag';
 import { DataTableColumns } from '$app/components/DataTable';
@@ -39,18 +37,18 @@ export interface ApplyInvoice {
 
 interface UseApplyInvoiceTableColumnsProps {
   payment: PaymentOnCreation | undefined;
-  setPayment?: Dispatch<SetStateAction<PaymentOnCreation | undefined>>;
   errors: ValidationBag | undefined;
   formik?: FormikProps<{ invoices: ApplyInvoice[] }>;
   isApplyPage?: boolean;
+  onInvoiceAmountChange?: (invoiceId: string, amount: number) => void;
 }
 
 export function useApplyInvoiceTableColumns({
   payment,
-  setPayment,
   errors,
   formik,
   isApplyPage = false,
+  onInvoiceAmountChange,
 }: UseApplyInvoiceTableColumnsProps): DataTableColumns<Invoice> {
   const invoicePaths = useInvoiceEditorPaths();
   const invoiceColumns = useAllInvoiceColumns();
@@ -125,21 +123,11 @@ export function useApplyInvoiceTableColumns({
             onValueChange={(value) => {
               if (invoiceIndex === -1) return;
 
-              setPayment?.((current) => {
-                if (current) {
-                  const updatedPayment = cloneDeep(current);
+              const nextAmount = isNaN(parseFloat(value))
+                ? 0
+                : parseFloat(value);
 
-                  set(
-                    updatedPayment,
-                    `invoices.${invoiceIndex}.amount`,
-                    isNaN(parseFloat(value)) ? 0 : parseFloat(value)
-                  );
-
-                  return updatedPayment;
-                }
-
-                return current;
-              });
+              onInvoiceAmountChange?.(invoice.id, nextAmount);
 
               formik?.setFieldValue(
                 `invoices.${invoiceIndex}.amount`,
