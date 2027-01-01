@@ -22,6 +22,7 @@ interface Props {
   label?: string;
   disabled?: boolean;
   handleChangeOnlyOnUserInput?: boolean;
+  placeholder?: string;
 }
 
 export function MarkdownEditor(props: Props) {
@@ -30,17 +31,24 @@ export function MarkdownEditor(props: Props) {
 
   const reactSettings = useReactSettings();
 
-  useEffect(() => {
-    setValue(props.value);
-  }, [props.value]);
-
-  const handleChangeEvent = (value: string) => {
-    props.onChange(value);
-  };
+  const onChangeRef = useRef(props.onChange);
+  onChangeRef.current = props.onChange;
 
   const delayedQuery = useRef(
-    debounce((q) => handleChangeEvent(q), 500)
+    debounce((q: string) => onChangeRef.current(q), 500)
   ).current;
+
+  useEffect(() => {
+    delayedQuery.cancel();
+    setValue(props.value);
+  }, [props.value, delayedQuery]);
+
+  useEffect(
+    () => () => {
+      delayedQuery.flush();
+    },
+    [delayedQuery]
+  );
 
   const handleChange = (input: string | undefined) => {
     setValue(input || '');
@@ -112,6 +120,7 @@ export function MarkdownEditor(props: Props) {
           value={value}
           init={{
             height: 300,
+            placeholder: props.placeholder,
             entity_encoding: 'raw',
             menubar: false,
             plugins: [
@@ -163,12 +172,16 @@ export function MarkdownEditor(props: Props) {
             convert_urls: false,
           }}
           onEditorChange={(currentValue) => {
-            if (props.handleChangeOnlyOnUserInput) {
-              if (currentValue !== props.value) {
-                handleChange(currentValue);
-              }
+            const nextValue = currentValue || '';
+
+            if (
+              props.handleChangeOnlyOnUserInput &&
+              nextValue === (props.value ?? '')
+            ) {
+              delayedQuery.cancel();
+              setValue(nextValue);
             } else {
-              handleChange(currentValue);
+              handleChange(nextValue);
             }
           }}
           disabled={props.disabled}
@@ -183,6 +196,7 @@ export function MarkdownEditor(props: Props) {
         value={value}
         onValueChange={props.onChange}
         disabled={props.disabled}
+        placeholder={props.placeholder}
       />
     </div>
   );
