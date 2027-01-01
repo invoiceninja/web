@@ -33,6 +33,9 @@ import { useSaveClientContact } from '../hooks/useSaveClientContact';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
 import { firstErrorMessage } from '../helpers/first-error';
 
+const CLIENT_SEARCH_ENDPOINT =
+  '/api/v1/clients?status=active&sort=display_name|asc&per_page=5&include=group_settings&filter=:filter';
+
 interface Props {
   wizard: Wizard;
 }
@@ -144,10 +147,9 @@ export function StepRecipient({ wizard }: Props) {
 
       request(
         'GET',
-        endpoint(
-          '/api/v1/clients?status=active&sort=display_name|asc&per_page=5&filter=:filter',
-          { filter: encodeURIComponent(name.trim()) }
-        ),
+        endpoint(CLIENT_SEARCH_ENDPOINT, {
+          filter: encodeURIComponent(name.trim()),
+        }),
         {},
         { skipIntercept: true }
       )
@@ -296,10 +298,9 @@ export function StepRecipient({ wizard }: Props) {
 
     return request(
       'GET',
-      endpoint(
-        '/api/v1/clients?status=active&sort=display_name|asc&per_page=5&filter=:filter',
-        { filter: encodeURIComponent(name.trim()) }
-      ),
+      endpoint(CLIENT_SEARCH_ENDPOINT, {
+        filter: encodeURIComponent(name.trim()),
+      }),
       {},
       { skipIntercept: true }
     )

@@ -29,6 +29,12 @@ import { toast } from '$app/common/helpers/toast/toast';
 import { AxiosError } from 'axios';
 import { today } from '../helpers/dates';
 import { firstErrorMessage } from '../helpers/first-error';
+import {
+  defaultInvoiceTaxes,
+  emptyTaxFields,
+  fillLineItemTaxes,
+  resetLineItemTaxes,
+} from '../helpers/tax-slots';
 import { cloneDeep } from 'lodash';
 import { invoiceAtom } from '$app/pages/invoices/common/atoms';
 import { useAtom } from 'jotai';
@@ -212,9 +218,12 @@ export function useWizard(existingId?: string): Wizard {
   const [saveDefaultTerms, setSaveDefaultTerms] = useState(false);
 
   const latest = useRef<Invoice>();
+  const companyRef = useRef(company);
+  companyRef.current = company;
   const persistedId = useRef<string | null>(null);
   const defaultTerms = useRef(false);
   const defaultTermsSynced = useRef(false);
+  const isClone = (searchParams.get('action') ?? '') === 'clone';
   useEffect(() => {
     let cancelled = false;
 
@@ -226,7 +235,7 @@ export function useWizard(existingId?: string): Wizard {
     const adoptClient = (id: string) => {
       return request(
         'GET',
-        endpoint('/api/v1/clients/:id', { id }),
+        endpoint('/api/v1/clients/:id?include=group_settings', { id }),
         {},
         { skipIntercept: true }
       )
@@ -238,7 +247,7 @@ export function useWizard(existingId?: string): Wizard {
           const adopted = response.data.data as Client | undefined;
 
           if (adopted?.id) {
-            attachClient(adopted);
+            applyClient(adopted, true);
             navigate(STEPS[1].href, { replace: true });
 
             return;
@@ -281,7 +290,9 @@ export function useWizard(existingId?: string): Wizard {
     }
 
     const url = existingId
-      ? endpoint('/api/v1/invoices/:id?include=client', { id: existingId })
+      ? endpoint('/api/v1/invoices/:id?include=client.group_settings', {
+          id: existingId,
+        })
       : endpoint('/api/v1/invoices/create');
 
     request('GET', url, {}, { skipIntercept: true })
@@ -464,10 +475,13 @@ export function useWizard(existingId?: string): Wizard {
       });
   }, [navigate, location.pathname, existingId]);
 
-  const attachClient = useCallback(
-    (next: Client) => {
-      const changed =
-        !persistedId.current && latest.current?.client_id !== next.id;
+  const applyClient = useCallback(
+    (next: Client, forceDefaults = false) => {
+      const previousClientId = latest.current?.client_id;
+      const changed = !persistedId.current && previousClientId !== next.id;
+      const switchedClient = changed && Boolean(previousClientId);
+      const shouldApplyInvoiceDefaults =
+        !persistedId.current && (changed || (forceDefaults && !isClone));
 
       setClient(next);
       setErrors(undefined);
@@ -489,15 +503,50 @@ export function useWizard(existingId?: string): Wizard {
           };
         }),
         ...(changed ? { due_date: '' } : {}),
+        ...(shouldApplyInvoiceDefaults
+          ? defaultInvoiceTaxes(companyRef.current, next)
+          : {}),
+        ...(changed && latest.current?.line_items
+          ? {
+              line_items: switchedClient
+                ? resetLineItemTaxes(
+                    latest.current.line_items,
+                    companyRef.current,
+                    next
+                  )
+                : fillLineItemTaxes(
+                    latest.current.line_items,
+                    companyRef.current,
+                    next
+                  ),
+            }
+          : {}),
       });
     },
-    [patch]
+    [patch, isClone]
+  );
+
+  const attachClient = useCallback(
+    (next: Client) => applyClient(next),
+    [applyClient]
   );
 
   const detachClient = useCallback(() => {
     setClient(undefined);
     setErrors(undefined);
-    patch({ client_id: '', invitations: [] });
+    patch({
+      client_id: '',
+      invitations: [],
+      ...(!persistedId.current ? emptyTaxFields() : {}),
+      ...(!persistedId.current && latest.current?.line_items
+        ? {
+            line_items: resetLineItemTaxes(
+              latest.current.line_items,
+              companyRef.current
+            ),
+          }
+        : {}),
+    });
 
     if (location.pathname !== STEPS[0].href) {
       navigate(STEPS[0].href);

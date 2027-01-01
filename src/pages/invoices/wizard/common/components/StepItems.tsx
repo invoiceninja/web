@@ -33,7 +33,12 @@ import { NumberInputField } from '$app/components/forms/NumberInputField';
 import { HiddenResourceTaxesAlert } from '$app/components/HiddenResourceTaxesAlert';
 import { LineItemTagsSelector } from '$app/components/tags/LineItemTagsSelector';
 import { contactEmail, emailableContact } from '../helpers/client-contact';
-import { TAX_FIELDS, TaxSlot, visibleTaxSlots } from '../helpers/tax-slots';
+import {
+  defaultItemTaxes,
+  TAX_FIELDS,
+  TaxSlot,
+  visibleTaxSlots,
+} from '../helpers/tax-slots';
 import { toNumber } from '../helpers/to-number';
 import {
   loadWorkRows,
@@ -144,7 +149,11 @@ export function StepItems({ wizard, embedded }: Props) {
   const addRow = (item?: InvoiceItem) => {
     wizard.setLineItems([
       ...items,
-      item ?? { ...blankLineItem(), quantity: 1 },
+      item ?? {
+        ...blankLineItem(),
+        ...defaultItemTaxes(company, wizard.client),
+        quantity: 1,
+      },
     ]);
   };
 
@@ -153,13 +162,15 @@ export function StepItems({ wizard, embedded }: Props) {
   };
 
   const applyProduct = (index: number, product: Product) => {
-    if (product.tax_name1 || product.tax_name2 || product.tax_name3) {
+    const fields = productFields(product, company, wizard.client);
+
+    if (fields.tax_name1 || fields.tax_name2 || fields.tax_name3) {
       ensureTaxSlot();
     }
 
     const item = items[index];
     update(index, {
-      ...productFields(product),
+      ...fields,
       // Selecting a service must keep the task's identity, tags and billing.
       ...(item.type_id === InvoiceItemType.Task && {
         type_id: item.type_id,
@@ -564,6 +575,7 @@ export function StepItems({ wizard, embedded }: Props) {
         open={picker !== null}
         source={picker ?? 'saved'}
         clientId={clientId}
+        client={wizard.client}
         exclude={usedWork}
         onClose={() => setPicker(null)}
         onPick={(item) => {

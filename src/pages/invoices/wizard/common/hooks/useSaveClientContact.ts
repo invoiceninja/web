@@ -44,7 +44,7 @@ export function useSaveClientContact({ setErrors }: Params) {
 
     return request(
       'PUT',
-      endpoint('/api/v1/clients/:id', { id: client.id }),
+      endpoint('/api/v1/clients/:id?include=group_settings', { id: client.id }),
       { ...client, contacts, documents: [] },
       { skipIntercept: true }
     )
