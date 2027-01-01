@@ -27,6 +27,7 @@ export default defineConfig(({ command, mode }) => {
                 combobox: 'tests/e2e/fixtures/combobox/index.html',
                 dateRangePicker:
                   'tests/e2e/fixtures/date-range-picker/index.html',
+                tableColumns: 'tests/e2e/fixtures/table-columns/index.html',
                 verificationInput:
                   'tests/e2e/fixtures/verification-input/index.html',
               }
