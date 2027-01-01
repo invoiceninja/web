@@ -83,12 +83,28 @@ function parseDateValue(value: string | number): number {
 }
 
 /**
- * Guesses the decimal separator of a number that contains only digits,
- * "-", "." and ",". When both "." and "," appear, the last one is the
- * decimal separator. A single kind of separator is read as a thousands
- * separator when it repeats or is followed by exactly three digits.
+ * The company currency's number format. Report values are not all formatted
+ * with it: the API returns amounts formatted with the company currency
+ * ("1.234,56" for EUR), raw decimal strings ("1234.560000") and values in a
+ * client's currency side by side, so it only settles ambiguous values.
  */
-function inferDecimalSeparator(value: string): string | undefined {
+export interface NumberFormat {
+  decimalSeparator?: string;
+  precision?: number;
+}
+
+/**
+ * Finds the decimal separator of a value that contains only digits, "-",
+ * "." and ",". When both "." and "," appear, the last one is the decimal
+ * separator. A single separator that repeats is a thousands separator.
+ * A single separator followed by exactly three digits ("1,000", "1.500")
+ * is a thousands separator, unless the company currency has three decimals
+ * and uses that separator for them.
+ */
+function inferDecimalSeparator(
+  value: string,
+  format?: NumberFormat
+): string | undefined {
   const lastComma = value.lastIndexOf(',');
   const lastDot = value.lastIndexOf('.');
 
@@ -103,30 +119,31 @@ function inferDecimalSeparator(value: string): string | undefined {
   const separator = lastComma > -1 ? ',' : '.';
   const parts = value.split(separator);
 
-  if (parts.length > 2 || parts[parts.length - 1].length === 3) {
+  if (parts.length > 2) {
     return undefined;
+  }
+
+  if (parts[1].length === 3) {
+    return format?.precision === 3 && format.decimalSeparator === separator
+      ? separator
+      : undefined;
   }
 
   return separator;
 }
 
 /**
- * Parses a numeric report value. The API formats amounts with the company
- * currency's separators (e.g. "1.234,56" for EUR), so pass that currency's
- * decimal separator; without one it is inferred from the value.
+ * Parses a numeric report value, whichever of the formats above it uses.
+ * Currency symbols, spaces and apostrophes are ignored.
  */
 export function parseNumericValue(
   value: string | number,
-  decimalSeparator?: string
+  format?: NumberFormat
 ): number {
   if (typeof value === 'number') return value;
 
   const cleaned = String(value).replace(/[^\d,.-]/g, '');
-
-  const separator =
-    decimalSeparator === '.' || decimalSeparator === ','
-      ? decimalSeparator
-      : inferDecimalSeparator(cleaned);
+  const separator = inferDecimalSeparator(cleaned, format);
 
   const normalized = separator
     ? cleaned
@@ -137,6 +154,39 @@ export function parseNumericValue(
 
   const num = parseFloat(normalized);
   return isNaN(num) ? 0 : num;
+}
+
+/**
+ * Sums the given columns over the rows, as shown in the preview's totals row.
+ */
+export function sumColumns(
+  rows: Cell[][],
+  identifiers: Set<string>,
+  format?: NumberFormat
+): Record<string, number> {
+  const sums: Record<string, number> = {};
+
+  identifiers.forEach((identifier) => {
+    sums[identifier] = 0;
+  });
+
+  rows.forEach((row) => {
+    row.forEach((cell) => {
+      if (!identifiers.has(cell.identifier)) {
+        return;
+      }
+
+      const value = extractDisplayValue(cell);
+
+      if (value === '' || value === null || value === undefined) {
+        return;
+      }
+
+      sums[cell.identifier] += parseNumericValue(value, format);
+    });
+  });
+
+  return sums;
 }
 
 export function detectSortType(
@@ -205,7 +255,7 @@ export function compareValues(
   b: string | number,
   sortType: SortType = 'case-insensitive',
   direction: SortDirection = 'asc',
-  decimalSeparator?: string
+  format?: NumberFormat
 ): number {
   let result = 0;
 
@@ -216,9 +266,7 @@ export function compareValues(
 
     case 'numeric':
     case 'currency':
-      result =
-        parseNumericValue(a, decimalSeparator) -
-        parseNumericValue(b, decimalSeparator);
+      result = parseNumericValue(a, format) - parseNumericValue(b, format);
       break;
 
     case 'date':
@@ -253,7 +301,7 @@ export function compareValues(
 export function sortRows(
   rows: Cell[][],
   sortConfigs: SortConfig[],
-  decimalSeparator?: string
+  format?: NumberFormat
 ): Cell[][] {
   if (sortConfigs.length === 0) return rows;
 
@@ -274,7 +322,7 @@ export function sortRows(
         valueB,
         sortType,
         config.direction,
-        decimalSeparator
+        format
       );
 
       if (result !== 0) return result;
