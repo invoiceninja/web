@@ -15,13 +15,13 @@ import { useNumericFormatter } from '$app/common/hooks/useNumericFormatter';
 import { Button, InputField } from '$app/components/forms';
 import { Table, Tbody, Td, Thead, Tr } from '$app/components/tables';
 import { isSummableColumn } from '../constants/columns';
+import { useReportNumberFormat } from '../hooks/useReportNumberFormat';
 import {
   detectSortType,
-  extractDisplayValue,
   groupRows,
-  parseNumericValue,
   SortConfig,
   sortRows,
+  sumColumns,
 } from '../utils/sortingUtils';
 import { ColumnGroup, PreviewCell, PreviewTh, usePreview } from './Preview';
 
@@ -41,6 +41,7 @@ export function EnhancedPreview({
   const preview = usePreview();
   const colors = useColorScheme();
   const numericFormatter = useNumericFormatter();
+  const numberFormat = useReportNumberFormat();
 
   const [sortConfigs, setSortConfigs] = useState<SortConfig[]>([]);
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
@@ -99,11 +100,11 @@ export function EnhancedPreview({
 
     // Apply sorting after filtering
     if (sortConfigs.length > 0) {
-      rows = sortRows(rows, sortConfigs);
+      rows = sortRows(rows, sortConfigs, numberFormat);
     }
 
     return { columns: preview.columns, rows };
-  }, [preview, activeFilters, sortConfigs]); // Dependencies ensure re-computation when any change
+  }, [preview, activeFilters, sortConfigs, numberFormat]); // Dependencies ensure re-computation when any change
 
   const columnTotals = useMemo(() => {
     const summable = new Set<string>();
@@ -116,7 +117,6 @@ export function EnhancedPreview({
     preview.columns.forEach((column) => {
       if (isSummableColumn(column.identifier)) {
         summable.add(column.identifier);
-        sums[column.identifier] = 0;
       }
     });
 
@@ -124,24 +124,11 @@ export function EnhancedPreview({
       return { sums, summable };
     }
 
-    filtered.rows.forEach((row) => {
-      row.forEach((cell) => {
-        if (!summable.has(cell.identifier)) {
-          return;
-        }
-
-        const value = extractDisplayValue(cell);
-
-        if (value === '' || value === null || value === undefined) {
-          return;
-        }
-
-        sums[cell.identifier] += parseNumericValue(value);
-      });
-    });
-
-    return { sums, summable };
-  }, [preview, filtered]);
+    return {
+      sums: sumColumns(filtered.rows, summable, numberFormat),
+      summable,
+    };
+  }, [preview, filtered, numberFormat]);
 
   // Early return AFTER all hooks have been called
   if (!preview) {

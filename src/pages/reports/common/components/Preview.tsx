@@ -32,6 +32,7 @@ import {
   isTruncatedColumn,
   resolveMinColumnWidth,
 } from '../constants/column-widths';
+import { useReportNumberFormat } from '../hooks/useReportNumberFormat';
 import {
   compareValues,
   detectSortType,
@@ -401,6 +402,7 @@ export function Preview() {
 
   const preview = usePreview();
   const colors = useColorScheme();
+  const numberFormat = useReportNumberFormat();
 
   const [sorts, setSorts] = useState<Record<string, string>>();
   const [filtered, setFiltered] = useState<Preview | null>(null);
@@ -467,7 +469,7 @@ export function Preview() {
         const valueA = extractDisplayValue(cellA);
         const valueB = extractDisplayValue(cellB);
 
-        return compareValues(valueA, valueB, sortType, direction);
+        return compareValues(valueA, valueB, sortType, direction, numberFormat);
       }
 
       return 0;
