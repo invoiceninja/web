@@ -38,6 +38,8 @@ import {
 import { QuickCreatePopover } from '$app/components/QuickCreatePopover';
 import { Search } from '$app/pages/dashboard/components/Search';
 import CommonProps from '../../common/interfaces/common-props.interface';
+import { AiAssistant } from '../ai/AiAssistant';
+import { useAiAssistant, useIsAiAvailable } from '../ai/common/hooks';
 import { AccountPlanExpired } from '../banners/AccountPlanExpired';
 import { ActivateCompany } from '../banners/ActivateCompany';
 import { EInvoiceCredits } from '../banners/EInvoiceCredits';
@@ -97,6 +99,9 @@ export function Default(props: Props) {
 
   const saveBtn = useAtomValue(saveBtnAtom);
   const navigationTopRightElement = useNavigationTopRightElement();
+
+  const isAiAvailable = useIsAiAvailable();
+  const { isOpen: isAiOpen, isExpanded: isAiExpanded } = useAiAssistant();
 
   useSocketEvent<Invoice>({
     on: ['App\\Events\\Invoice\\InvoiceWasViewed'],
@@ -166,7 +171,16 @@ export function Default(props: Props) {
 
   return (
     <div>
-      <div className="fixed bottom-4 right-4 z-50 flex items-end flex-col-reverse space-y-4 space-y-reverse">
+      <div
+        className={classNames(
+          'fixed right-4 z-50 flex items-end flex-col-reverse space-y-4 space-y-reverse',
+          isAiAvailable && !isAiOpen ? 'bottom-24' : 'bottom-4',
+          {
+            'max-sm:hidden sm:right-[26rem]': isAiOpen,
+            hidden: isAiExpanded,
+          }
+        )}
+      >
         <ActivateCompany />
         <VerifyEmail />
         <VerifyPhone />
@@ -189,6 +203,7 @@ export function Default(props: Props) {
         className={classNames('flex flex-col flex-1', {
           'md:pl-16': isMiniSidebar,
           'md:pl-64': !isMiniSidebar,
+          'min-[1680px]:pr-[25rem]': isAiOpen,
         })}
       >
         <div
@@ -352,7 +367,9 @@ export function Default(props: Props) {
 
           <div
             style={{ color: colors.$3, backgroundColor: colors.$23 }}
-            className="p-4 xl:px-6"
+            className={classNames('p-4 xl:px-6', {
+              'pb-24': isAiAvailable && !isAiOpen,
+            })}
           >
             {props.children}
           </div>
@@ -360,6 +377,8 @@ export function Default(props: Props) {
       </div>
 
       <Feedback />
+
+      <AiAssistant />
     </div>
   );
 }
