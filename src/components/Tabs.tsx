@@ -98,7 +98,7 @@ export function Tabs(props: Props) {
   };
 
   useEffect(() => {
-    if (props.tabs.length && !props.disableBackupNavigation) {
+    if (props.tabs.length && !props.disableBackupNavigation && visible) {
       const doesDefaultUrlExist = props.tabs.some(
         ({ href }) => href === location.pathname
       );
