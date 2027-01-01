@@ -56,7 +56,7 @@ export function ClientCreate({
       last_name: '',
       email: '',
       phone: '',
-      send_email: false,
+      send_email: true,
       cc_only: false,
     },
   ]);
@@ -114,7 +114,7 @@ export function ClientCreate({
         last_name: '',
         email: '',
         phone: '',
-        send_email: false,
+        send_email: true,
         cc_only: false,
       },
     ]);

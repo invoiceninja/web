@@ -74,7 +74,7 @@ export function Contacts(props: Props) {
       email: '',
       password: '',
       phone: '',
-      send_email: false,
+      send_email: true,
       can_sign: false,
       cc_only: false,
     });
