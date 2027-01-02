@@ -1,7 +1,10 @@
 import { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { Action } from './clients.spec';
-import type { Permission as ApiPermission } from './api-helpers';
+import {
+  ensureInvoiceEditorPreference,
+  type Permission as ApiPermission,
+} from './api-helpers';
 import {
   emailForCurrentAccount,
   passwordForCurrentAccount,
@@ -23,13 +26,36 @@ export async function logout(page: Page) {
   await page.locator('input[name="email"]').waitFor({ state: 'visible', timeout: 10000 });
 }
 
+export type LoginOptions = {
+  /**
+   * Defaults to the advanced editor. Guided-invoice specs pass false so
+   * login does not overwrite the wizard preference.
+   */
+  advancedInvoiceEditor?: boolean;
+};
+
 export async function login(
   page: Page,
   email = 'user@example.com',
-  password = 'password'
+  password = 'password',
+  options?: LoginOptions
 ) {
   const resolvedEmail = emailForCurrentAccount(email);
   const resolvedPassword = passwordForCurrentAccount(password);
+  const apiUrl = process.env.VITE_API_URL;
+
+  if (!apiUrl) {
+    throw new Error('VITE_API_URL must be set for Playwright login');
+  }
+
+  // Pin the editor on this user before the SPA bootstraps react settings.
+  // Owner-only account reset cannot write permission-user preferences.
+  await ensureInvoiceEditorPreference(
+    apiUrl,
+    resolvedEmail,
+    resolvedPassword,
+    options?.advancedInvoiceEditor ?? true
+  );
 
   // Only navigate to /login when not already there. logout() already lands on
   // /login with the form ready, so a redundant goto() would cause a needless

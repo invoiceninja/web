@@ -25,7 +25,9 @@ export async function startSession(
     },
     { quiet: true }
   );
-  await login(page);
+  await login(page, 'user@example.com', 'password', {
+    advancedInvoiceEditor: !guided,
+  });
 }
 
 export async function createClient(api: ApiFixture) {
