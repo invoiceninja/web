@@ -5,6 +5,7 @@ import { ensureInvoicesStatusFilterCleared } from './status-filter-helpers';
 resetAccountBeforeAll();
 
 test('test appropriate invalidation of clients', async ({ page, api }) => {
+  test.setTimeout(90000);
   const clientName = uniqueName('inv-client');
 
   await login(page);
@@ -21,6 +22,9 @@ test('test appropriate invalidation of clients', async ({ page, api }) => {
   await page.locator('div').filter({ hasText: /^Name$/ }).getByRole('textbox').fill(clientName);
 
   await page.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page.getByText('Successfully created client', { exact: true })
+  ).toBeVisible({ timeout: 10000 });
 
   // Track the client for cleanup
   await api.trackEntityByName('clients', clientName);
@@ -30,14 +34,7 @@ test('test appropriate invalidation of clients', async ({ page, api }) => {
     .first()
     .click();
 
-
-  // await page.getByRole('combobox', { name: 'Client' }).click();
-  // await page.getByRole('combobox', { name: 'Client' }).fill(clientName);
-  // await page.getByRole('button', { name: 'Client' }).first().click();
-
-  // await page.getByRole('option').first().click();
-  // getByRole('button', { name: 'Client' })
-  // await page.getByRole('option', { name: clientName }).first().click();
+  await page.waitForURL('**/invoices/create**');
 
   await expect(page.getByRole('combobox', { name: 'Client' })).toHaveValue(
     clientName

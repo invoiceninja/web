@@ -498,6 +498,10 @@ export async function resetPermissionUser(
 /**
  * Default react_settings written by the preferences endpoint after a reset.
  * table_filters / column prefs are the cross-test leak; other keys match app defaults.
+ *
+ * Pin the advanced invoice editor. Users created on or after the guided-invoice
+ * rollout otherwise open /invoices/guided, while most e2e invoice specs target
+ * the classic editor. Specs that need the wizard set this preference to false.
  */
 const CLEAN_USER_REACT_SETTINGS = {
   show_pdf_preview: true,
@@ -506,6 +510,7 @@ const CLEAN_USER_REACT_SETTINGS = {
   table_filters: {},
   react_table_columns: {},
   table_footer_columns: {},
+  show_advanced_invoice_editor: true,
 };
 
 /**
