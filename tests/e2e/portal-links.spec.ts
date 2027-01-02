@@ -378,12 +378,14 @@ test.describe('Portal authorization settings', () => {
   }) => {
     await login(page);
     await page.goto('/settings/client_portal/authorization');
-    const permanent = settingRow(page, 'Permanent Contact Links').getByRole(
-      'switch'
-    );
-    const days = settingRow(page, 'Require Email Code After Days').getByRole(
-      'textbox'
-    );
+    const permanent = settingRow(
+      page,
+      'Enable Client Portal Automatic Login'
+    ).getByRole('switch');
+    const days = settingRow(
+      page,
+      'Days after an email is sent that links to the client portal that requires OTP verification'
+    ).getByRole('textbox');
     await expect(permanent).toHaveAttribute('aria-checked', 'false');
     await expect(
       page.getByText('enable_portal_key_login', { exact: true })
@@ -424,7 +426,10 @@ test.describe('Portal authorization settings', () => {
   }) => {
     await login(page);
     await page.goto('/settings/client_portal/authorization');
-    const row = settingRow(page, 'Require Email Code After Days');
+    const row = settingRow(
+      page,
+      'Days after an email is sent that links to the client portal that requires OTP verification'
+    );
     await row.getByRole('textbox').fill('-1');
     await row.getByRole('textbox').blur();
     const responsePromise = page.waitForResponse(

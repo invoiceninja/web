@@ -173,13 +173,13 @@ test('quick log time stores the resolved default rate instead of 0', async ({
   await selectClient(page, dialog, client.name);
   await dialog
     .getByText('Description', { exact: true })
-    .locator('xpath=ancestor::div[contains(@class, "w-full")][1]')
-    .getByRole('textbox')
+    .locator('xpath=ancestor::section[1]')
+    .locator('input')
     .fill(description);
   await dialog
     .getByText('Duration', { exact: true })
-    .locator('xpath=ancestor::div[contains(@class, "w-full")][1]')
-    .getByRole('textbox')
+    .locator('xpath=ancestor::section[1]')
+    .locator('input')
     .fill('1:00');
 
   const createTaskResponse = page.waitForResponse(

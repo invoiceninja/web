@@ -168,8 +168,14 @@ export default function Create() {
   }, [data]);
 
   useEffect(() => {
+    let cancelled = false;
+
     if (purchaseOrder && purchaseOrder.vendor_id) {
       vendorResolver.find(purchaseOrder.vendor_id).then((vendor) => {
+        if (cancelled) {
+          return;
+        }
+
         setVendor(vendor);
 
         const invitations: Invitation[] = [];
@@ -191,6 +197,10 @@ export default function Create() {
     } else {
       setVendor(undefined);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [purchaseOrder?.vendor_id]);
 
   useEffect(() => {

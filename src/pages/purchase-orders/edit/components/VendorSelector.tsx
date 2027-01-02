@@ -55,9 +55,19 @@ export function VendorSelector(props: Props) {
   const [vendorId, setVendorId] = useState<string>('');
 
   useEffect(() => {
+    let cancelled = false;
+
     if (vendorId) {
-      vendorResolver.find(vendorId).then((vendor) => setVendor(vendor));
+      vendorResolver.find(vendorId).then((vendor) => {
+        if (!cancelled) {
+          setVendor(vendor);
+        }
+      });
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [vendorId]);
 
   useEffect(() => {

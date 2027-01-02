@@ -68,6 +68,8 @@ export interface ApiContext {
   headers: Record<string, string>;
   /** Hashed user id from the login payload; required for /company_users/:id/preferences. */
   userId?: string;
+  /** Current company-user react_settings from the login payload. */
+  reactSettings?: Record<string, unknown>;
 }
 
 /** Node-side API client; `use.ignoreHTTPSErrors` does not apply to `request.newContext()`. */
@@ -111,6 +113,9 @@ export async function createApiContext(
   const token =
     body.data?.[0]?.token?.token || body.data?.token?.token || body.token;
   const userId = body.data?.[0]?.user?.id || body.data?.user?.id;
+  const reactSettings = (body.data?.[0]?.react_settings ??
+    body.data?.[0]?.user?.company_user?.react_settings ??
+    {}) as Record<string, unknown>;
 
   if (!token) {
     throw new Error(
@@ -126,6 +131,7 @@ export async function createApiContext(
     baseUrl: apiUrl,
     token,
     userId,
+    reactSettings,
     headers: {
       'X-Api-Token': token,
       'X-Requested-With': 'XMLHttpRequest',
@@ -498,6 +504,10 @@ export async function resetPermissionUser(
 /**
  * Default react_settings written by the preferences endpoint after a reset.
  * table_filters / column prefs are the cross-test leak; other keys match app defaults.
+ *
+ * Pin the advanced invoice editor. Users created on or after the guided-invoice
+ * rollout otherwise open /invoices/guided, while most e2e invoice specs target
+ * the classic editor. Specs that need the wizard set this preference to false.
  */
 const CLEAN_USER_REACT_SETTINGS = {
   show_pdf_preview: true,
@@ -506,6 +516,7 @@ const CLEAN_USER_REACT_SETTINGS = {
   table_filters: {},
   react_table_columns: {},
   table_footer_columns: {},
+  show_advanced_invoice_editor: true,
 };
 
 /**
@@ -562,6 +573,60 @@ export async function setUserDarkMode(
   options?: { quiet?: boolean }
 ): Promise<void> {
   await updateUserReactSettings(api, { dark_mode: enabled }, options);
+}
+
+/**
+ * Pin the invoice editor for the user who is about to sign in.
+ * Merges into the current react_settings so dark mode, PDF preview, and other
+ * keys set just before login are preserved. The preferences endpoint only
+ * authorizes the authenticated user, so this must log in as that user.
+ */
+export async function ensureInvoiceEditorPreference(
+  apiUrl: string,
+  email: string,
+  password: string,
+  advanced: boolean
+): Promise<void> {
+  const api = await createApiContext(apiUrl, email, password);
+
+  if (!api.userId) {
+    throw new Error(
+      'Cannot set invoice editor preference: login response did not include user.id'
+    );
+  }
+
+  const currentSettings = api.reactSettings ?? {};
+
+  if (currentSettings.show_advanced_invoice_editor === advanced) {
+    return;
+  }
+
+  const context = await apiRequest(api);
+
+  try {
+    const update = await context.put(
+      `/api/v1/company_users/${api.userId}/preferences`,
+      {
+        headers: api.headers,
+        data: {
+          react_settings: {
+            ...currentSettings,
+            show_advanced_invoice_editor: advanced,
+          },
+        },
+      }
+    );
+
+    if (!update.ok()) {
+      throw new Error(
+        `Failed to set invoice editor preference (${update.status()}): ${(
+          await update.text()
+        ).slice(0, 200)}`
+      );
+    }
+  } finally {
+    await context.dispose();
+  }
 }
 
 export async function resetUserReactSettings(

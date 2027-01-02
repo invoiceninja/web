@@ -226,9 +226,14 @@ test.describe('Portal access policy integration', () => {
           scope === 'client' ? /^Client Settings:/ : /^Group Settings:/
         )
       ).toBeVisible();
-      await expect(settingRow(page, 'Permanent Contact Links')).toHaveCount(0);
       await expect(
-        settingRow(page, 'Require Email Code After Days')
+        settingRow(page, 'Enable Client Portal Automatic Login')
+      ).toHaveCount(0);
+      await expect(
+        settingRow(
+          page,
+          'Days after an email is sent that links to the client portal that requires OTP verification'
+        )
       ).toHaveCount(0);
       await expect(
         settingRow(page, 'Password Protect Invoices').getByRole('switch')
