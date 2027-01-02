@@ -159,7 +159,7 @@ export function AddToInvoiceAction(props: Props) {
             request(
               'GET',
               endpoint(
-                '/api/v1/invoices?include=client.group_settings&status_id=1,2,3&is_deleted=true&filter_deleted_clients=true&client_id=:clientId',
+                '/api/v1/invoices?include=client.group_settings&status_id=1,2,3&filter_deleted_clients=true&client_id=:clientId',
                 { clientId: expenses[0]?.client_id || '' }
               )
             ),
